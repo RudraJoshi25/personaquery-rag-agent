@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test-and-eval:
     runs-on: ubuntu-latest
@@ -39,10 +42,10 @@ jobs:
           EVAL_HITRATE_GATE: "0.90"
         run: python -m src.eval.gate
 
-      # Visitor-style questions, scored on evidence coverage. Report only:
-      # the numbers to read when retrieval or the documents change.
-      - name: Visitor retrieval report
-        run: python -m src.eval.retrieval_report
+      # 110 visitor-style questions, scored on whether every passage a full
+      # answer needs came back. Below the current score, to allow for noise.
+      - name: Visitor gate (evidence coverage >= 90%)
+        run: python -m src.eval.retrieval_report --min-coverage 0.90
 
   frontend:
     runs-on: ubuntu-latest

@@ -1,4 +1,4 @@
-# Awards, Scholarships and Certifications
+# Rudra's publications, awards and certifications at a glance
 
 <!--
   Curated from scanned certificate PDFs, cross-checked and filled in against
@@ -7,8 +7,19 @@
   detail still could not be confirmed by either source it is omitted rather
   than guessed. Items flagged CHECK need Rudra's confirmation.
   Passages that would not say whose they are when read alone name Rudra; short
-  certificates are left as they are.
+  certificates are left as they are. This overview answers "has he published
+  anything" and "what certifications does he have", which no single entry can.
 -->
+
+- **Published research:** one co-authored paper, Cognitive-Chair, on IEEE
+  Xplore. It won Best Paper at AIST 2022.
+- **Patent application:** one, published in India in October 2022, on face
+  recognition.
+- **Other recognition:** the Achiever's Award from GSFC University and a
+  University of Wollongong scholarship.
+- **Certifications:** Machine Learning with Python (IBM, 2022), Getting Started
+  with Spring Boot (Amigoscode, 2023), Introduction to Generative AI
+  (Simplilearn, 2025) and an AI in Action job simulation (Forage, 2026).
 
 ## Awards
 
