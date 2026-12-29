@@ -1,0 +1,17 @@
+name: Lab
+on:
+  push:
+    branches: ["lab/sweep"]
+permissions:
+  contents: read
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: app/backend}}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -q -r requirements.txt
+      - run: python -m scripts.ingest --curated-only
+      - run: PYTHONPATH=. python lab_sweep.py
