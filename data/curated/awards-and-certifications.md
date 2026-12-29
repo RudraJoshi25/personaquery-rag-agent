@@ -6,6 +6,8 @@
   it covers the same item with more precise issuer/date/license data. Where a
   detail still could not be confirmed by either source it is omitted rather
   than guessed. Items flagged CHECK need Rudra's confirmation.
+  Passages that would not say whose they are when read alone name Rudra; short
+  certificates are left as they are.
 -->
 
 ## Awards
@@ -14,6 +16,7 @@
 - **Award:** Best Paper
 - **Conference:** 4th International Conference on Artificial Intelligence and
   Speech Technology (AIST-2022)
+- **Date:** December 2022
 - **Organised by:** Centre of Excellence – Artificial Intelligence (COE-AI)
 - **Paper:** *Cognitive-Chair: AI based advanced Brain Sensing Wheelchair for
   Paraplegic/Quadriplegic people*
@@ -25,6 +28,7 @@ This is the award referenced in Rudra's LinkedIn headline as "IEEE Best Paper
 Award".
 
 ### Achiever's Award — GSFC University
+- **Awarded to:** Rudra Joshi
 - **Awarded by:** GSFC University, Vadodara (School of Technology)
 - **Programme:** B.Tech. Computer Science and Engineering
 - **Academic year:** 2021–22
@@ -40,15 +44,20 @@ Award".
 - **Applies to:** Masters (coursework) degree at UOW Australian campuses
 - **Commenced:** 2023
 
-Awarded for academic excellence on entry to the Master of Computer Science.
+Awarded to Rudra Joshi for academic excellence on entry to the Master of
+Computer Science.
 
 ## Patent
 
 ### Intelligent Face Recognition System using Deep Recurrent Neural Network
-- **Jurisdiction:** India (Indian Government Patent)
+- **Jurisdiction:** India
 - **Application No.:** 202211058943 A
 - **Filed:** 15 October 2022
 - **Published:** Patent Office Journal No. 42/2022, dated 21 October 2022
+
+This is a published patent application with Rudra Joshi as an applicant; the
+documents do not record a grant. It is a separate work from the Cognitive-Chair
+paper.
 
 ## Training and Professional Development
 
@@ -117,7 +126,7 @@ Awarded for academic excellence on entry to the Master of Computer Science.
      confirm which is correct (or if both happened). -->
 
 ### Online Quiz on Data Structures
-- **Participant:** Rudra Joshi, GSFC University
+- **Participant's university:** GSFC University
 - **Host:** Sapthagiri College of Engineering
 - **Date:** June 2020
 
@@ -128,6 +137,7 @@ Awarded for academic excellence on entry to the Master of Computer Science.
 ### Paper Presentation — International Conference Research Paper Presentation
 - **Host:** Centre of Excellence in Artificial Intelligence
 - **Date:** December 2022
+- **Note:** LinkedIn lists this certificate without naming the paper
 <!-- Likely the same conference as the AIST-2022 Best Paper Award above (same
      host organisation, same month) — possibly the presentation certificate
      for the Cognitive-Chair paper rather than a separate paper. Not merged
