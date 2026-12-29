@@ -18,8 +18,7 @@ data/private/*.pdf + data/curated/*.md
 storage/  chunks.jsonl · vectors.npy · bm25.json · colbert_vecs.npz · faq_cache.json
 
 query ─▶ guardrails ─▶ response cache ─▶ FAQ cache
-      ─▶ about Rudra in general? one search per part of a profile, else one search
-         search: dense + BM25 ─▶ RRF fusion ─▶ ColBERT rerank ─▶ drop the weak tail
+      ─▶ dense + BM25 ─▶ RRF fusion ─▶ ColBERT rerank ─▶ best 8 + profile passages
       ─▶ context pack ─▶ Qwen3.8-27B ─▶ citation guard ─▶ answer + sources
                                           (extractive fallback if the LLM is down)
 ```
