@@ -1008,7 +1008,7 @@ FAQ_OVERRIDES = {
 # need none: faq_cache.py sends every broad question to the profile or the pitch.
 FAQ_ALIASES = {
     "Are you human?": "Are you Rudra?",
-    "Are you an AI?": "Are you Rudra?",
+    # Not "Are you an AI?": it caught "are you an AI engineer" (0.88).
     "How do I hire Rudra?": "How can I contact Rudra?",
     "How can I hire him?": "How can I contact Rudra?",
     "Where does Rudra live?": "Where is Rudra based?",

@@ -49,7 +49,7 @@ EDUCATION = {"What is Rudra's educational background?", "What did Rudra study?",
              "What did he study?", "What degree does he have?"}
 PROFILE = {"Summarise Rudra's professional profile.", "Summarise his experience for a recruiter.",
            "Who is Rudra, in one paragraph?", "Who is Rudra Joshi?"}
-BOT = {"Are you Rudra?", "Are you human?", "Are you an AI?"}
+BOT = {"Are you Rudra?", "Are you human?"}
 PITCH = {"Why should we hire Rudra?"}
 HIRE = CONTACT | {"How do I hire Rudra?", "How can I hire him?"}
 NONE: set[str] = set()
