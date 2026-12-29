@@ -1015,15 +1015,9 @@ FAQ_OVERRIDES = {
 # embedding, no model call. Short visitor phrasings ("what are his skills")
 # otherwise miss the threshold or land on the wrong entry. Only add one
 # whose nearest OTHER-topic entry stays well below FAQ_MIN_SIMILARITY;
-# tests/test_faq_visitor.py checks the paraphrases.
+# tests/test_faq_visitor.py checks the paraphrases. "Who is he?" and the like
+# need none: faq_cache.py sends every broad question to the profile entry.
 FAQ_ALIASES = {
-    "Who is Rudra?": "Who is Rudra Joshi?",
-    "Who is RJ?": "Who is Rudra Joshi?",
-    "Who is he?": "Who is Rudra Joshi?",
-    "Tell me about Rudra.": "Who is Rudra Joshi?",
-    "Tell me about Rudra Joshi.": "Who is Rudra Joshi?",
-    "Who is Rudra, in one paragraph?": "Who is Rudra Joshi?",
-    "What does Rudra do?": "Who is Rudra Joshi?",
     "Where does Rudra live?": "Where is Rudra based?",
     "Which city is he in?": "Where is Rudra based?",
     "What are his skills?": "What are Rudra's technical skills?",

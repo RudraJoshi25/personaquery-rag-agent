@@ -25,8 +25,8 @@ Rudra has six main projects and a portfolio site.
 
 ## PersonaQuery — grounded RAG over personal documents
 
-**What it is:** A retrieval-augmented generation assistant that Rudra built and
-deployed. It answers questions about him from his CV and from curated notes on
+**What it is:** PersonaQuery is this chatbot: a retrieval-augmented generation
+assistant that Rudra built and deployed. It answers questions about him from his CV and from curated notes on
 his education, awards, LinkedIn profile and projects, with inline citations. It
 powers the "Ask my AI" section of https://rudrajoshi.dev.
 
@@ -34,8 +34,6 @@ powers the "Ask my AI" section of https://rudrajoshi.dev.
 Run, and the portfolio, a React site, calls it. The repository also holds a
 separate Next.js frontend (`app/frontend-next`).
 
-<!-- LEAD: finalise. The model and the earlier-providers sentence may change.
-     Query expansion on GPT-OSS-20B is left out on purpose: it may be removed. -->
 **Generation:** Qwen3.8-27B on the Groq free tier, at temperature 0.2. Earlier
 versions ran a multi-provider failover chain, then Anthropic Claude, then
 Hugging Face Llama-3.3-70B.
@@ -48,14 +46,15 @@ the documents.
 
 ## PersonaQuery retrieval pipeline
 
-<!-- LEAD: finalise. Expect the reranking, fusion and chunk-size lines to
-     change if the retrieval code does. -->
 - **Search by meaning:** `BAAI/bge-small-en-v1.5` dense embeddings through
   FastEmbed (ONNX Runtime), 384-dimensional, compared by cosine similarity
 - **Search by keyword:** BM25 (Okapi, via `rank-bm25`)
 - **Fusion:** Reciprocal Rank Fusion, k=60, which combines ranks, so BM25 and
   cosine scores need no calibration
-- **Reranking:** ColBERT late interaction (`answerai-colbert-small-v1`)
+- **Reranking:** ColBERT late interaction (`answerai-colbert-small-v1`) decides
+  the final order, and passages far below the best match are dropped
+- **Broad questions:** "who is Rudra" is searched as the parts of a profile
+  (summary, degree, experience, projects, awards), one passage for each
 - **Chunking:** by section, with a size per document type: up to 90 words for
   the CV, 140 for LinkedIn and 160 for project notes
 - **Storage:** a NumPy matrix plus JSONL chunks, with no external vector
@@ -71,18 +70,18 @@ response cache, precomputed answers for common questions, retry with backoff and
 a circuit breaker around the LLM call, structured JSON logging with trace IDs,
 and latency logging.
 
-<!-- LEAD: finalise. The set size and the gate will change with the new
-     evaluation set. No score is stated here so that it cannot go stale. -->
+<!-- No score is stated here so that it cannot go stale. -->
 **Evaluation:** an 18-item golden set measures retrieval hit-rate and recall@k,
-answer keyword match and citation compliance. On every push, CI runs ruff, the
-full pytest suite and a retrieval gate that fails the build if hit-rate@8 drops
-below 0.90.
+answer keyword match and citation compliance. A second set of 110 visitor-style
+questions checks that every passage a full answer needs was found. On every
+push, CI runs ruff, the full pytest suite and both retrieval gates; the build
+fails if hit-rate@8 drops below 0.90.
 
-<!-- LEAD: the cap on passages per source may be moved or removed. -->
-**A bug that shaped it:** one research paper once filled 69 of the 84 passages,
-so questions about Rudra brought back the paper and its co-authors' details. The
-fix was a chunk size for each document type and a cap on how many passages one
-source can supply.
+**Two bugs that shaped it:** one research paper once filled 69 of the 84
+passages, so questions about Rudra brought back the paper and its co-authors'
+details. The fix was a chunk size for each document type. Later, "who is Rudra
+Joshi" favoured passages that repeat the name over the ones that describe him,
+which led to the separate route for broad questions.
 
 <!--
   Resolved against the code: an August 2026 LinkedIn summary named LangChain,

@@ -45,7 +45,7 @@ Actively looking for AI / GenAI / LLM Engineer roles in Sydney.
 ## Rudra's work experience at a glance
 
 Rudra is looking for a first commercial AI/ML or software engineering role.
-Jobs and roles so far, newest first:
+These are the jobs and roles so far, newest first.
 
 - **Independent AI Engineer**, Sydney, since July 2023: self-directed projects.
 - **Android developer (internship)** at Technoride (TSPL on the CV), Vadodara,

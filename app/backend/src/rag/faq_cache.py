@@ -43,12 +43,15 @@ import numpy as np
 
 from src.core.config import RAG_STORAGE_DIR as STORAGE_DIR
 from src.core.logging import log_event
+from src.rag.questions import is_broad, is_two_part
 
 FAQ_PATH = Path(STORAGE_DIR) / "faq_cache.json"
 CHUNKS_PATH = Path(STORAGE_DIR) / "chunks.jsonl"
 
 FAQ_ENABLED = os.getenv("FAQ_CACHE_ENABLED", "true").lower() in {"1", "true", "yes"}
 FAQ_MIN_SIMILARITY = float(os.getenv("FAQ_MIN_SIMILARITY", "0.86"))
+# The entry that answers any broad question no other entry matches.
+PROFILE_QUESTION = "Who is Rudra Joshi?"
 
 _cache: dict[str, Any] | None = None
 _index_match: bool | None = None  # None until a cache file has been read
@@ -115,6 +118,7 @@ def _load() -> dict[str, Any] | None:
         return None
 
     data["_matrix"] = np.array([e["embedding"] for e in entries], dtype="float32")
+    data["_broad"] = np.array([is_broad(e["question"]) for e in entries])
     _cache = data
     print(f"[faq] loaded {len(entries)} precomputed answers", flush=True)
     return _cache
@@ -137,10 +141,24 @@ def lookup_faq(question: str, trace_id: str | None = None) -> dict[str, Any] | N
         q /= (np.linalg.norm(q) + 1e-12)
 
         sims = data["_matrix"] @ q
+        # Broad questions match only broad entries, and the reverse. The
+        # embedding hears the name more than the question: "Rudra" scored 0.88
+        # against "Where is Rudra based?", and "who is <a co-author>" sits
+        # close to "Who is Rudra Joshi?".
+        broad = is_broad(question)
+        sims = np.where(data["_broad"] == broad, sims, -1.0)
         best = int(np.argmax(sims))
         score = float(sims[best])
+        if broad and score < FAQ_MIN_SIMILARITY:
+            # However it is worded, it asks for the profile.
+            best = next((i for i, e in enumerate(data["entries"]) if e["question"] == PROFILE_QUESTION), best)
+            matched = data["entries"][best]["question"] == PROFILE_QUESTION
+        else:
+            # A one-topic answer to a two-part question drops half of it.
+            matched = score >= FAQ_MIN_SIMILARITY and not (
+                is_two_part(question) and " and " not in data["entries"][best]["question"])
 
-        if score < FAQ_MIN_SIMILARITY:
+        if not matched:
             # Evidence for choosing FAQ_ALIASES. Never the visitor's words:
             # only how long they were and which of OUR questions came closest.
             log_event("INFO", "faq_miss", trace_id=trace_id, q_len=len(question),

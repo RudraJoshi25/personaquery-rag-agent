@@ -38,8 +38,7 @@ QA_PATH = Path(__file__).resolve().parent / "qa.jsonl"
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 TOP_K = int(os.getenv("EVAL_TOP_K", "8"))
 
-# Pace calls so 20 back-to-back questions (each ~3K tokens, sometimes doubled
-# by query expansion) don't trip the provider's rate limit.
+# Pace calls so 20 back-to-back questions (each ~3K tokens) don't trip the provider's rate limit.
 EVAL_PACE_S = float(os.getenv("EVAL_PACE_S", "3.0"))
 
 # The eval bypasses the precomputed FAQ cache by default.

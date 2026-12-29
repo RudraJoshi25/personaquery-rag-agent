@@ -38,9 +38,6 @@ DEGRADED_MESSAGE = "The answer service is temporarily unavailable. Please try ag
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_URL = os.getenv("GROQ_URL", "https://api.groq.com/openai/v1/chat/completions")
 GROQ_CHAT_MODEL = os.getenv("GROQ_CHAT_MODEL", "qwen/qwen3.8-27b")
-# Expansion on a different model: Groq's free-tier limits are per model, so
-# expansion calls don't spend the chat model's per-minute output budget.
-GROQ_EXPANSION_MODEL = os.getenv("GROQ_EXPANSION_MODEL", "openai/gpt-oss-20b")
 # Free tier caps OUTPUT tokens at 1000/min per model (OTPM), reasoning
 # included, and rejects any request whose max_tokens alone exceeds it
 # ("Request too large"). 1000 is that ceiling: at 700, analytical questions
@@ -56,8 +53,8 @@ MIN_ANSWER_TOKENS = 500
 GROQ_TEMPERATURE = float(os.getenv("GROQ_TEMPERATURE", "0.2"))
 
 # Qwen3.8 always reasons first, and reasoning tokens count against
-# max_tokens: at the default effort a 200-token expansion call spent 198 on
-# reasoning and returned empty content. Groq rejects "none"; "low" is the floor.
+# max_tokens: at the default effort a 200-token call spent 198 on reasoning and
+# returned empty content. Groq rejects "none"; "low" is the floor.
 GROQ_REASONING_EFFORT = os.getenv("GROQ_REASONING_EFFORT", "low")
 
 # Qwen3 may emit a <think>...</think> block before the answer; never show it.
@@ -83,7 +80,6 @@ CALL_COUNT = 0
 # ponytail: in-process, resets on restart and per replica; move to Redis if
 # the service ever runs more than one instance.
 DAILY_CALL_LIMIT = int(os.getenv("LLM_DAILY_CALL_LIMIT", "800"))
-EXPANSION_CALL_LIMIT = int(os.getenv("LLM_EXPANSION_CALL_LIMIT", "600"))
 _day = ""
 _day_calls = 0
 _day_lock = threading.Lock()
@@ -136,6 +132,8 @@ def _extract_text(data: dict) -> str:
     try:
         choice = data["choices"][0]
         text = _THINK_RE.sub("", choice["message"]["content"] or "").strip()
+        # Typographic hyphens break copy-paste and search ("HC\u201106").
+        text = text.replace("\u2010", "-").replace("\u2011", "-")
     except (KeyError, IndexError, TypeError):
         return ""
     # Cut off at max_tokens (hidden reasoning shares the budget): keep only
@@ -308,25 +306,3 @@ def answer(question: str, context: str, mode: str = "chat",
         log_event("ERROR", "llm_failed", trace_id=trace_id,
                   error_code=e.code, attempts=calls["n"], breaker=breaker.status())
         return LLMResult(DEGRADED_MESSAGE, False, e.code, calls["n"])
-
-
-def raw_completion(prompt: str, model: str | None = None,
-                   max_tokens: int = 256, temperature: float = 0.3,
-                   timeout: float = 8.0) -> str:
-    """
-    Bare completion with no RAG system prompt — used for pipeline-internal
-    work (query expansion). Deliberately NOT wrapped in retry/breaker:
-    callers treat it as best-effort and degrade gracefully.
-    """
-    if not GROQ_API_KEY:
-        raise LLMError("misconfig")
-    # Above the soft limit, save what is left of the budget for answers.
-    if calls_today() > EXPANSION_CALL_LIMIT:
-        raise LLMError("expansion budget exhausted", code="quota_soft")
-    return _post({
-        "model": model or GROQ_EXPANSION_MODEL,
-        "max_tokens": max_tokens,
-        "temperature": temperature,
-        "reasoning_effort": GROQ_REASONING_EFFORT,
-        "messages": [{"role": "user", "content": prompt}],
-    }, timeout)

@@ -103,19 +103,3 @@ def profile_for(file_name: str, override: str | None = None) -> ChunkProfile:
 BY_NAME: dict[str, ChunkProfile] = {
     p.name: p for p in (RESUME, TRANSCRIPT, PROJECT_DOC, SHORTFORM, PAPER)
 }
-
-
-# ---------------------------------------------------------------------------
-# Index balance
-# ---------------------------------------------------------------------------
-
-# No single source may exceed this share of the index. A long paper still gets
-# indexed fully, but retrieval-time diversity (see retrieve) stops it from
-# crowding out everything else.
-MAX_SOURCE_SHARE = 0.45
-
-# At most this many chunks from one file may appear in a single result set,
-# unless there simply aren't enough other candidates. This is the principled
-# replacement for IDENTITY_BOOST: instead of boosting one favoured document,
-# we cap any document's ability to monopolise the context window.
-MAX_CHUNKS_PER_SOURCE_IN_RESULTS = 4

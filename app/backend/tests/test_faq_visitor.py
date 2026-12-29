@@ -48,7 +48,7 @@ PROJECTS = {"What projects has Rudra built?", "What projects has he worked on?"}
 EDUCATION = {"What is Rudra's educational background?", "What did Rudra study?",
              "What did he study?", "What degree does he have?"}
 PROFILE = {"Summarise Rudra's professional profile.", "Summarise his experience for a recruiter.",
-           "Who is Rudra, in one paragraph?"}
+           "Who is Rudra, in one paragraph?", "Who is Rudra Joshi?"}
 NONE: set[str] = set()
 
 # (visitor phrasing, acceptable matches, must it hit at the current threshold?)
@@ -90,6 +90,17 @@ PARAPHRASES = [
     ("What did he study?", EDUCATION, True),
     ("does he have a degree", EDUCATION, False),
     ("what has he built", PROJECTS, False),
+    # Broad, whatever the wording: the profile, by rule rather than similarity.
+    ("who is rudra joshi", PROFILE, True),
+    ("whos rudhra joshi", PROFILE, True),
+    ("Rudra", PROFILE, True),
+    ("so what's this guy's story?", PROFILE, True),
+    # Close to the profile entry in embedding space, but about someone else.
+    ("who is Kshitij Joshi", NONE, False),
+    ("who is Abhilasha Vyas", NONE, False),
+    ("what is LangChain, and how does it work", NONE, False),
+    # Two questions: no one-topic answer covers both.
+    ("What did he study, and what has he built since?", NONE, False),
     ("how old is he", NONE, False),
     ("what's the weather today", NONE, False),
 ]

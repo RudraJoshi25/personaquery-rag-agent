@@ -145,16 +145,6 @@ def test_daily_quota_resets_at_utc_midnight(monkeypatch):
     assert llm.calls_today() == 1
 
 
-def test_expansion_skipped_above_soft_limit(monkeypatch):
-    from src.rag import query_expansion
-    calls = _patch_post(monkeypatch, [FakeResp(200, _ok_body("a\nb\nc"))])
-    monkeypatch.setattr(llm, "_day", llm.datetime.now(llm.UTC).date().isoformat())
-    monkeypatch.setattr(llm, "_day_calls", llm.EXPANSION_CALL_LIMIT + 1)
-    q = "which machine learning projects has rudra shipped to production"
-    assert query_expansion.expand_query(q) == [q]
-    assert calls["n"] == 0
-
-
 def test_groq_daily_429_is_quota_not_breaker_failure(monkeypatch):
     """Groq's per-day 429: no retry, no breaker strike, rest of day short-circuits."""
     body = {"error": {"message": "Rate limit reached for model `qwen/qwen3.8-27b` on "
@@ -181,13 +171,9 @@ def test_groq_request_too_large_not_retried(monkeypatch):
 
 
 def test_default_budget_fits_free_tier_otpm():
-    # Free tier: max 1000 output tokens per minute PER MODEL, and a request
-    # asking for more is rejected outright. Expansion runs on its own model,
-    # so each budget only has to fit its own model's cap.
-    from src.rag.query_expansion import EXPANSION_MAX_TOKENS
-    assert llm.GROQ_EXPANSION_MODEL != llm.GROQ_CHAT_MODEL
+    # Free tier: max 1000 output tokens per minute, and a request asking for
+    # more is rejected outright.
     assert llm.GROQ_MAX_TOKENS <= 1000
-    assert EXPANSION_MAX_TOKENS <= 1000
 
 
 def _cut_body(text):

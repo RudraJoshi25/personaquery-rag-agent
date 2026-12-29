@@ -2,31 +2,16 @@
 """
 Retrieval + guardrails.
 
-Unit tests (fast) cover the injection guardrail and the source-diversity
-cap. Integration tests exercise the real hybrid retriever against the
+Unit tests (fast) cover the injection guardrail and the choice of
+route for broad questions. Integration tests exercise the real hybrid retriever against the
 persisted store (require storage/chunks.jsonl + bm25.json + vectors).
-
-NOTE ON THE REMOVED IDENTITY TESTS
-----------------------------------
-This file used to test `is_identity_query()` — a regex that detected
-"is this about Rudra?" and boosted resume chunks. That function was deleted
-when the real cause was fixed: one 20-page paper was producing 82% of the
-index, so identity questions retrieved co-authors' contact details. Per-
-document chunk profiles rebalanced the index (82% -> ~33% max single-source
-share) and a source-agnostic diversity cap replaced the boost.
-
-The behaviour those tests protected is still tested, just at the level that
-now implements it: `test_no_single_source_monopolises_results` below.
-Testing the outcome rather than the deleted mechanism is the point.
 """
 from __future__ import annotations
 
-from collections import Counter
-
 import pytest
 
-from src.rag.doc_profiles import MAX_CHUNKS_PER_SOURCE_IN_RESULTS
 from src.rag.guardrails import check_question
+from src.rag.questions import is_broad, is_two_part
 
 
 # --- unit: guardrails -------------------------------------------------------
@@ -87,15 +72,47 @@ def test_identity_query_surfaces_resume():
     assert "Rudra_CV.pdf" in files, f"resume absent from top-k: {files}"
 
 
-def test_no_single_source_monopolises_results():
-    """The diversity cap that replaced the identity boost."""
-    hits = _retrieve_or_skip("what is my email / contact")
-    counts = Counter(h["metadata"].get("file_name", "") for h in hits)
-    worst_file, worst_n = counts.most_common(1)[0]
-    assert worst_n <= MAX_CHUNKS_PER_SOURCE_IN_RESULTS, (
-        f"{worst_file} took {worst_n} of {len(hits)} slots, "
-        f"cap is {MAX_CHUNKS_PER_SOURCE_IN_RESULTS}"
-    )
+PROFILE_WORDINGS = ["who is rudra joshi", "whos rudhra joshi", "Rudra", "who is he?", "who is RJ", "tell me about him",
+                    "so what's this guy's story?", "what does he do", "why should we hire Rudra?", "is he any good"]
+
+
+@pytest.mark.parametrize("q", PROFILE_WORDINGS)
+def test_broad_questions(q):
+    assert is_broad(q)
+
+
+@pytest.mark.parametrize("q", [
+    "who is Kshitij Joshi", "where is he", "where is Rudra based?", "what does he know", "how old is he",
+    "what is personaquery", "what did he study", "is he married?", "when can he start", "can I call him",
+    "what is Rudra's email?", "why did he leave his last job"])
+def test_questions_with_a_topic_are_not_broad(q):
+    assert not is_broad(q)
+
+
+def test_two_part_questions():
+    assert is_two_part("What did he study, and what has he built since?")
+    assert not is_two_part("What is Rudra's email?")
+
+
+@pytest.mark.parametrize("q", ["who is rudra joshi", "whos rudhra joshi", "tell me about him"])
+def test_profile_question_finds_the_passages_that_describe_him(q):
+    """It used to return whatever spelled out the name: a quiz certificate and
+    the paper, but no degree, no experience and no summary."""
+    got = {(h["metadata"]["file_name"], h["metadata"]["section"]) for h in _retrieve_or_skip(q)}
+
+    def has(file, section):
+        return any(f == file and s.startswith(section) for f, s in got)
+
+    assert has("Rudra_CV.pdf", "SUMMARY"), got
+    assert has("education.md", "Master of Computer Science"), got
+    assert has("linkedin-profile.md", "About Rudra Joshi"), got
+    assert has("awards-and-certifications.md", "IEEE Best Paper"), got
+    assert not any("Quiz" in s for _, s in got), got
+
+
+def test_weak_passages_are_dropped_but_never_all():
+    hits = _retrieve_or_skip("What is the patent application number?")
+    assert 4 <= len(hits) <= 8
 
 
 def test_retrieval_finds_patent_number():

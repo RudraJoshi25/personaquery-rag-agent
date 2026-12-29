@@ -10,8 +10,7 @@ retrieval runs at all (the guardrail, then the FAQ cache).
     python -m src.eval.retrieval_report --split dev --json before.json
     python -m src.eval.retrieval_report --split dev --min-coverage 0.8
 
-Exits 0 unless --min-coverage or --min-hit is given and missed. Query
-expansion is off unless --expand: it calls the LLM and makes runs vary.
+Exits 0 unless --min-coverage or --min-hit is given and missed.
 """
 from __future__ import annotations
 
@@ -212,17 +211,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--split", choices=["dev", "held", "all"], default="all")
     ap.add_argument("--k", type=int, default=8)
     ap.add_argument("--json", help="write full results to this path")
-    ap.add_argument("--expand", action="store_true", help="allow query expansion (LLM calls)")
     ap.add_argument("--no-faq", action="store_true", help="skip the FAQ cache check")
     ap.add_argument("--quiet", action="store_true", help="print the table only")
     ap.add_argument("--min-coverage", type=float, help="exit 1 below this mean coverage (0-1)")
     ap.add_argument("--min-hit", type=float, help="exit 1 below this hit rate (0-1)")
     a = ap.parse_args(argv)
 
-    # Before the pipeline is imported: both settings are read at import time.
+    # Before the pipeline is imported: the setting is read at import time.
     os.environ.setdefault("LOG_TO_STDOUT", "0")
-    if not a.expand:
-        os.environ["QUERY_EXPANSION_ENABLED"] = "false"
 
     from src.rag.faq_cache import index_sha
     from src.rag.retrieve_custom import retrieve
@@ -240,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
         out = Path(a.json)
         out.parent.mkdir(parents=True, exist_ok=True)
         meta = {"timestamp": datetime.now(UTC).isoformat(timespec="seconds"), "set": Path(a.set).name,
-                "split": a.split, "k": a.k, "expansion": a.expand, "index_sha": index_sha(),
+                "split": a.split, "k": a.k, "index_sha": index_sha(),
                 "n_passages": len(chunks)}
         out.write_text(json.dumps({"meta": meta, "summary": summary, "items": items},
                                   ensure_ascii=False, indent=1), encoding="utf-8")

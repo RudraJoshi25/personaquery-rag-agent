@@ -17,10 +17,11 @@ data/private/*.pdf + data/curated/*.md
         ▼
 storage/  chunks.jsonl · vectors.npy · bm25.json · colbert_vecs.npz · faq_cache.json
 
-query ─▶ guardrails ─▶ response cache ─▶ FAQ cache ─▶ query expansion
-      ─▶ dense + BM25 (per variant) ─▶ RRF fusion ─▶ diversity cap
-      ─▶ ColBERT rerank ─▶ context pack ─▶ Qwen3.8-27B ─▶ answer + citations
-                                             (extractive fallback if the LLM is down)
+query ─▶ guardrails ─▶ response cache ─▶ FAQ cache
+      ─▶ about Rudra in general? one search per part of a profile, else one search
+         search: dense + BM25 ─▶ RRF fusion ─▶ ColBERT rerank ─▶ drop the weak tail
+      ─▶ context pack ─▶ Qwen3.8-27B ─▶ citation guard ─▶ answer + sources
+                                          (extractive fallback if the LLM is down)
 ```
 
 | Layer        | Choice |
@@ -46,12 +47,13 @@ echo "GROQ_API_KEY=gsk_..." > .env                # free key from console.groq.c
 
 python -m scripts.ingest                          # rebuild storage/ from data/ (needs the CV PDF)
 python -m scripts.ingest --curated-only           # same, keeping the committed CV chunks
-python -m scripts.precompute_faq                  # rebuild FAQ answers (calls the LLM)
+python -m scripts.precompute_faq                  # rebuild FAQ answers (hand-written, no LLM call)
 python -m uvicorn src.main:app --reload           # serves /chat and /health
 
 python -m pytest tests -q                         # unit + integration tests
 python -m src.eval.gate                           # retrieval-only gate (no token needed)
-python -m src.eval.run_eval                       # full eval incl. generation
+python -m src.eval.retrieval_report               # 110 visitor questions, evidence coverage
+python -m src.eval.answer_eval                    # visitor questions on the real model
 ```
 
 Key environment variables:
@@ -60,9 +62,8 @@ Key environment variables:
 |-----|---------|---------|
 | `GROQ_API_KEY` | — | Groq API key (required for generation) |
 | `GROQ_CHAT_MODEL` | `qwen/qwen3.8-27b` | answer model |
-| `GROQ_EXPANSION_MODEL` | `openai/gpt-oss-20b` | query-expansion model (separate per-model rate limits) |
 | `TOP_K` | 8 | retrieved chunks |
-| `QUERY_EXPANSION_ENABLED` | true | LLM paraphrases for long questions |
+| `RAG_TAIL_CUT` | 0.4 | how far a passage may score below the best before it is dropped (0 keeps all) |
 | `RERANK_ENABLED` | true | ColBERT rerank |
 | `FAQ_CACHE_ENABLED` | true | serve precomputed answers |
 | `INJECTION_GUARD_ENABLED` | true | prompt-injection guard |
