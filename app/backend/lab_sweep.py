@@ -83,15 +83,16 @@ print("N chunks", N, "dev answerable", len(ans))
 print("BROAD dev:", [r["question"] for r in rows if broad(r["question"])])
 print("NOT broad but identity:", [r["question"] for r in rows if r["category"] == "identity_overview" and not broad(r["question"])])
 print("SPLIT dev:", [(r["question"], split(r["question"])) for r in rows if len(split(r["question"])) > 1])
-for rk in RANK: score(rk, k=8, rk=rk)
-for rk in ("colbert_strip", "z_cd_strip", "z_c.5d_strip", "z_cdb_strip", "rrf_cdb_strip", "rrf_cd_strip"):
-    for fc in FACETS: score(f"{rk} facet{fc}", k=8, rk=rk, facet=fc)
-for rk in ("colbert_strip", "z_cd_strip", "z_cdb_strip", "rrf_cdb_strip"):
-    for k in (5, 6, 8): score(f"{rk} facetB multi k{k}", k=k, rk=rk, facet="B", multi=True)
-    for c in (.2, .3, .4, .5): score(f"{rk} facetB multi k8 cut{c}", k=8, rk=rk, facet="B", multi=True, cut=c)
-best = sys.argv[1] if len(sys.argv) > 1 else "z_cd_strip"
+RANK["z_c.5d"] = lambda q: z(comp(q)["c"]) + .5 * z(comp(q)["d"])
+RANK["z_c.3d_strip"] = lambda q: z(comp(strip(q))["c"]) + .3 * z(comp(strip(q))["d"])
+FACETS["C"] = ["summary: degree, work rights and the role he is seeking", "Master of Computer Science degree, university", "work experience at a glance: jobs and internships", "overview of his main projects", "awards and publications: best paper", "about him: AI engineer building LLM systems"]
+for rk in ("colbert", "colbert_strip", "z_c.5d", "z_c.5d_strip", "z_c.3d_strip"):
+    score(rk, k=8, rk=rk)
+    for fc in ("B", "C"):
+        for c in (0, .4): score(f"{rk} facet{fc} cut{c}", k=8, rk=rk, facet=fc, cut=c)
+best = sys.argv[1] if len(sys.argv) > 1 else "colbert_strip"
 print("\nDETAIL", best, "facetB multi k8")
 for r in ans:
-    h = [hit(i) for i in run(r["question"], 8, best, "B", True)]
+    h = [hit(i) for i in run(r["question"], 8, best, "C", False, .4)]
     c = evidence_coverage(r["evidence"], h, 8); rr = reciprocal_rank(r["evidence"], h, 8)
     if c < 1 or rr < .5 or r["category"] == "identity_overview": print(f"{r['id']} cov {c:.2f} rr {rr:.2f} {r['question']}\n     {[chunk_label(x) for x in h]}")
