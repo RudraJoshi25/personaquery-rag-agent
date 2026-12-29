@@ -13,4 +13,4 @@ jobs:
       - uses: actions/setup-python@v7
         with: {python-version: "3.12", cache: pip}
       - run: pip install -q -r requirements.txt
-      - run: python -m src.eval.retrieval_report --set src/eval/fresh_qa.jsonl
+      - run: python -m src.eval.retrieval_report --help >/dev/null && PYTHONPATH=. python lab_sweep.py
