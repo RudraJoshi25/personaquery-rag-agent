@@ -46,3 +46,5 @@ TRUST_PROXY = os.getenv(
 # Entries our own proxies append AFTER the caller's. Too low only makes
 # visitors share a limit; too high lets a client choose its identity.
 TRUSTED_PROXY_HOPS = int(os.getenv("TRUSTED_PROXY_HOPS", "0"))
+# /docs and /openapi.json: off unless asked for (local development).
+API_DOCS_ENABLED = os.getenv("API_DOCS_ENABLED", "false").lower() in {"1", "true", "yes"}

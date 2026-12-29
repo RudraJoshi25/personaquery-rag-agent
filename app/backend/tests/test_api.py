@@ -15,6 +15,7 @@ from starlette.testclient import TestClient
 from src import main
 from src.api import rate_limit, routes_chat
 from src.main import app
+from src.rag import faq_cache, rerank, retrieve_custom, store
 
 
 @pytest.fixture
@@ -230,3 +231,76 @@ def test_no_visitor_address_is_logged(monkeypatch, on_cloud_run):
         rate_limit.rate_limit_dep(_req("198.51.100.4"))
     assert [a[1] for a, _ in logged] == ["rate_limited"]
     assert "198.51" not in repr(logged) and "10.9.9.9" not in repr(logged)
+
+
+# --- what a browser on another origin can see ---------------------------------
+ORIGIN = {"Origin": "http://localhost:3000"}
+
+
+def test_500_carries_cors_headers(client, monkeypatch):
+    monkeypatch.setattr(routes_chat, "run_rag", lambda *a, **k: 1 / 0)
+    r = client.post("/chat", json={"question": "hi"}, headers=ORIGIN)
+    assert r.status_code == 500
+    assert r.headers["access-control-allow-origin"] == ORIGIN["Origin"]
+
+
+def test_429_retry_after_is_readable_cross_origin(client):
+    rate_limit._limiter = rate_limit.InProcessRateLimiter(limit=0, window_s=60)
+    rate_limit._limiter._hits.set("testclient", rate_limit.deque([rate_limit.time.monotonic()]))
+    r = client.post("/chat", json={"question": "hi"}, headers=ORIGIN)
+    assert r.status_code == 429
+    assert int(r.headers["retry-after"]) > 0
+    assert "retry-after" in r.headers["access-control-expose-headers"].lower()
+    assert r.headers["access-control-allow-origin"] == ORIGIN["Origin"]
+
+
+def test_api_docs_are_closed(client):
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404
+
+
+# --- /health ------------------------------------------------------------------
+@pytest.fixture
+def nothing_loaded(monkeypatch):
+    from src.rag import embedder
+
+    def refuse(*a, **k):
+        raise AssertionError("/health tried to load a model")
+
+    monkeypatch.setattr(retrieve_custom, "_store", None)
+    monkeypatch.setattr(rerank, "_colbert", None)
+    monkeypatch.setattr(faq_cache, "_cache", None)
+    monkeypatch.setattr(faq_cache, "_index_match", None)
+    monkeypatch.setattr(embedder, "Embedder", refuse)
+    monkeypatch.setattr(rerank, "_get_colbert", refuse)
+
+
+def test_health_before_loading(client, nothing_loaded):
+    n = len(Path(store.CHUNKS_PATH).read_text(encoding="utf-8").splitlines())
+    r = client.get("/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "ok" and body["chunks"] == n
+    assert body["colbert_ready"] is False
+    assert (body["faq_entries"], body["faq_matches_index"]) == (0, None)
+
+
+def test_health_reports_what_is_loaded(client, nothing_loaded, monkeypatch):
+    st = store.HybridStore(embed_dim=2)
+    st.chunks = [store.StoredChunk("a", {}), store.StoredChunk("b", {})]
+    st.colbert_vectors = [[1], [2]]
+    monkeypatch.setattr(retrieve_custom, "_store", st)
+    monkeypatch.setattr(rerank, "_colbert", object())
+    monkeypatch.setattr(faq_cache, "_cache", {"entries": [{}] * 3})
+    monkeypatch.setattr(faq_cache, "_index_match", True)
+    body = client.get("/health").json()
+    assert (body["chunks"], body["colbert_ready"], body["faq_entries"], body["faq_matches_index"]) == (2, True, 3, True)
+    st.colbert_vectors = None                       # model alone is not enough
+    assert client.get("/health").json()["colbert_ready"] is False
+
+
+def test_health_503_without_a_usable_index(client, nothing_loaded, monkeypatch, tmp_path):
+    monkeypatch.setattr(store, "CHUNKS_PATH", str(tmp_path / "missing.jsonl"))
+    r = client.get("/health")
+    assert r.status_code == 503 and r.json()["status"] == "index_unavailable"
+    assert str(tmp_path) not in r.text
