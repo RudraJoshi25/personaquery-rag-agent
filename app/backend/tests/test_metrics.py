@@ -172,3 +172,8 @@ def test_opens_with_job_search():
     assert not opens_with_job_search("Does he need visa sponsorship to work in Australia?", pitch)
     # last is fine, first is not
     assert not opens_with_job_search("who is rudra joshi", "He is an AI engineer in Sydney [[cite:1]]. " + pitch)
+    assert opens_with_job_search("why should we hire him for this role?", pitch)
+    assert opens_with_job_search("tell me about him", "Rudra is open to new opportunities in Sydney [[cite:1]].")
+    assert not opens_with_job_search("Can he legally work in Australia?", pitch)
+    assert not opens_with_job_search("how does it work", "PersonaQuery looks for matching passages [[cite:1]].")
+    assert not opens_with_job_search("tell me about jobpilot", "JobPilot automates a job search [[cite:1]].")

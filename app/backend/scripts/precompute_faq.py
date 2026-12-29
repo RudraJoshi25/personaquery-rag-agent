@@ -282,7 +282,8 @@ _JOBPILOT = {
         "[[cite:2]], and a person presses submit [[cite:3]].\n"
         "- **Stack:** Python, the Anthropic SDK, Playwright, Pydantic and "
         "Tenacity [[cite:3]].\n\n"
-        "It is a prototype with no measured results yet [[cite:3]]."
+        "His portfolio site calls it a prototype with no measured results yet "
+        "[[cite:3]]."
     ),
     "sources": [
         ("projects.md", "JobPilot", "from sourcing"),
@@ -448,10 +449,9 @@ _SKILLS = {
 _ROLES = {
     "answer": (
         "Rudra is open to AI Engineer, ML Engineer, GenAI Engineer, LLM Engineer "
-        "and Applied AI roles, with full Australian work rights [[cite:2]]. It "
-        "would be his first commercial role, and software engineering is on the "
-        "list too [[cite:1]]. He is based in Sydney and open to relocation "
-        "[[cite:3]].\n\n"
+        "and Applied AI roles, with full Australian work rights [[cite:2]]. He is "
+        "looking for his first commercial role, in AI/ML or software engineering "
+        "[[cite:1]]. He is based in Sydney and open to relocation [[cite:3]].\n\n"
         "What supports that fit:\n\n"
         "- **Retrieval and LLM systems:** PersonaQuery, built and deployed on "
         "Google Cloud Run [[cite:4]].\n"
@@ -765,7 +765,7 @@ FAQ_OVERRIDES = {
         "answer": (
             "His projects lean on Python for AI work and on TypeScript and React "
             "for the web [[cite:1,3,4,5]]. His CV doesn't rank his skills, so here "
-            "is what each project uses.\n\n"
+            "is what some of his projects use.\n\n"
             "- **Python backends:** PersonaQuery runs a FastAPI backend on Google "
             "Cloud Run [[cite:1]], and its retrieval, fusion and chunking are "
             "custom code [[cite:2]].\n"
@@ -863,8 +863,8 @@ FAQ_OVERRIDES = {
     },
     "What did the PPO vs SAC vs TD3 comparison actually find?": {
         "answer": (
-            "Rudra's notes cover how the study was set up, not what it found. The "
-            "code compares DDPG, TD3, SAC and PPO in continuous action spaces, "
+            "Rudra's notes cover how the study was set up, not what it found. It "
+            "compares DDPG, TD3, SAC and PPO in continuous action spaces, "
             "organised as six research questions and judged on reward "
             "convergence, training stability and sample efficiency across random "
             "seeds. The code is at "

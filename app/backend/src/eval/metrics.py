@@ -299,11 +299,15 @@ def declines(answer: str, lead_only: bool = False) -> bool:
 
 
 _JOB_SEARCH_RE = re.compile(
-    r"\b(?:seek(?:s|ing)?|look(?:s|ing) for|job search|first commercial|open to (?:work|roles?)"
-    r"|work rights|available for (?:work|hire))\b", re.IGNORECASE)
+    r"\b(?:(?:seek(?:s|ing)?|look(?:s|ing) for|searching for|pursuing|targeting|wants?)\b[^.]{0,60}"
+    r"\b(?:roles?|jobs?|positions?|work)|open to (?:[\w/,]+ ){0,6}(?:work|roles?|opportunities)"
+    r"|first commercial|commercial experience|job[- ](?:search|seek|hunt)\w*|work(?:ing)? rights|right to work)\b",
+    re.IGNORECASE)
 _ASKS_ABOUT_JOBS_RE = re.compile(
-    r"\b(?:jobs?|roles?|positions?|looking|seeking|available|availability|notice|start date|commercial|visa|"
-    r"sponsor\w*|work rights|authori[sz]ed|allowed to work|relocat\w*|move to)\b", re.IGNORECASE)
+    r"\b(?:jobs?|roles?|positions?|looking|seeking|available|availability|notice|start|commercial|visa|"
+    r"sponsor\w*|work rights|right to work|work in australia|open to|contract|authori[sz]\w+|allowed to work|"
+    r"relocat\w*|move to)\b", re.IGNORECASE)
+_WHY_HIRE_RE = re.compile(r"\bwhy\b.*\bhire\b", re.IGNORECASE)
 
 
 def opens_with_job_search(question: str, answer: str) -> bool:
@@ -313,7 +317,10 @@ def opens_with_job_search(question: str, answer: str) -> bool:
     "Why hire him" counts as not asking: the evidence comes first there.
     """
     first = (_sentences(answer) or [""])[0]
-    return bool(_JOB_SEARCH_RE.search(first)) and not _ASKS_ABOUT_JOBS_RE.search(question)
+    # JobPilot is his project that automates job applications.
+    if "JobPilot" in first or not _JOB_SEARCH_RE.search(first):
+        return False
+    return bool(_WHY_HIRE_RE.search(question)) or not _ASKS_ABOUT_JOBS_RE.search(question)
 
 
 def uncited_share(answer: str) -> float | None:
