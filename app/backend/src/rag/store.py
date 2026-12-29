@@ -108,7 +108,7 @@ class HybridStore:
     def save(self) -> None:
         ensure_storage_dir()
 
-        with open(CHUNKS_PATH, "w", encoding="utf-8") as f:
+        with open(CHUNKS_PATH, "w", encoding="utf-8", newline="\n") as f:
             f.writelines(json.dumps({"text": ch.text, "metadata": ch.metadata}, ensure_ascii=False) + "\n" for ch in self.chunks)
 
         if self.vectors is None:

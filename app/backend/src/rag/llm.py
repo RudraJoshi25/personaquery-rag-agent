@@ -15,12 +15,14 @@ from __future__ import annotations
 import os
 import re
 import threading
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import requests
 
 from src.core.logging import log_event
+from src.rag.citations import MARKER_RE
 from src.rag.prompt import SYSTEM_PROMPT, build_user_prompt
 from src.rag.resilience import (
     CircuitBreaker,
@@ -43,7 +45,13 @@ GROQ_EXPANSION_MODEL = os.getenv("GROQ_EXPANSION_MODEL", "openai/gpt-oss-20b")
 # included, and rejects any request whose max_tokens alone exceeds it
 # ("Request too large"). 1000 is that ceiling: at 700, analytical questions
 # spent the whole budget on hidden reasoning and returned no content.
+# The catch: Groq's 429s add up "Used" and "Requested", so the limiter seems to
+# count what a request ASKS for. After any answer, then, the next full-size
+# request in the same minute is refused, however short the first answer was.
+# answer() asks once more for what is left of the minute (_shrink).
 GROQ_MAX_TOKENS = int(os.getenv("GROQ_MAX_TOKENS", "1000"))
+# Below this, reasoning would likely use it all up and leave no answer.
+MIN_ANSWER_TOKENS = 500
 # Low temperature: grounded answers should not vary between runs.
 GROQ_TEMPERATURE = float(os.getenv("GROQ_TEMPERATURE", "0.2"))
 
@@ -54,8 +62,18 @@ GROQ_REASONING_EFFORT = os.getenv("GROQ_REASONING_EFFORT", "low")
 
 # Qwen3 may emit a <think>...</think> block before the answer; never show it.
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
-# End of a complete cited sentence: "]]" plus optional terminator.
-_CITED_END_RE = re.compile(r"\]\][.!?]?")
+# End of a complete cited sentence: its marker plus optional terminator.
+_CITED_END_RE = re.compile(MARKER_RE.pattern + r"[.!?]?", re.IGNORECASE)
+# "Rate limit reached ... on output tokens per minute (OTPM): Limit 1000, Used
+# 640, Requested 1000."
+_TOKEN_LIMIT_RE = re.compile(r"tokens per .*?limit (\d+), used (\d+), requested (\d+)", re.DOTALL)
+
+# Reused, so consecutive calls skip the TLS handshake.
+_session = requests.Session()
+_last_call = 0.0
+# Cloud Run freezes an idle instance; a connection kept across that may be
+# dead without either side having said so, and would hang until the timeout.
+_IDLE_CONNECTION_S = 30.0
 
 # Number of times the API was actually invoked.
 CALL_COUNT = 0
@@ -90,6 +108,9 @@ def _take_call() -> None:
         _day_calls += 1
 
 _breaker: CircuitBreaker | None = None
+
+# Not worth starting a call with less time than this.
+_MIN_CALL_S = 3.0
 
 
 @dataclass
@@ -127,15 +148,19 @@ def _extract_text(data: dict) -> str:
 
 
 def _post(payload: dict, timeout: float) -> str:
-    global CALL_COUNT, _day_calls
+    global CALL_COUNT, _day_calls, _last_call
     _take_call()
     CALL_COUNT += 1
+    now = time.monotonic()
+    if now - _last_call > _IDLE_CONNECTION_S:
+        _session.close()  # drops pooled connections; the session stays usable
+    _last_call = now
     try:
-        r = requests.post(
+        r = _session.post(
             GROQ_URL,
             headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
             json=payload,
-            timeout=timeout,
+            timeout=(min(5.0, timeout), timeout),
         )
     except requests.Timeout as e:
         raise LLMTimeout(str(e))
@@ -178,7 +203,9 @@ def _post(payload: dict, timeout: float) -> str:
             retry_after = float(ra) if ra else None
         except ValueError:
             retry_after = None
-        raise LLMRateLimited("429 rate limited", retry_after=retry_after)
+        m = _TOKEN_LIMIT_RE.search(body)
+        over = int(m[2]) + int(m[3]) - int(m[1]) if m else None
+        raise LLMRateLimited("429 rate limited", retry_after=retry_after, tokens_over=over)
 
     if r.status_code in (500, 502, 503, 504):
         raise LLMServerError(f"http_{r.status_code}", code=f"http_{r.status_code}")
@@ -204,11 +231,24 @@ def _build_payload(question: str, context: str, mode: str) -> dict:
     }
 
 
+def _shrink(payload: dict, exc: LLMRateLimited) -> bool:
+    """Lower max_tokens to what is left of the per-minute window. False if
+    that is unknown or too little to answer in."""
+    left = payload["max_tokens"] - exc.tokens_over if exc.tokens_over else 0
+    if not MIN_ANSWER_TOKENS <= left < payload["max_tokens"]:
+        return False
+    payload["max_tokens"] = left
+    return True
+
+
 def answer(question: str, context: str, mode: str = "chat",
-           trace_id: str | None = None) -> LLMResult:
+           trace_id: str | None = None, deadline: float | None = None) -> LLMResult:
     """
     Resilient grounded-answer call. Never raises and never leaks a stack
     trace or provider body to the caller — always returns a clean LLMResult.
+
+    deadline (on time.perf_counter's clock) bounds the call, its retries and
+    the waits between them.
     """
     if not GROQ_API_KEY:
         log_event("ERROR", "llm_misconfig", trace_id=trace_id, reason="missing GROQ_API_KEY")
@@ -225,11 +265,21 @@ def answer(question: str, context: str, mode: str = "chat",
 
     payload = _build_payload(question, context, mode)
     timeout = float(os.getenv("LLM_TIMEOUT", "30"))
-    calls = {"n": 0}
+    calls = {"n": 0, "shrunk": 0}
 
     def _call() -> str:
         calls["n"] += 1
-        return _post(payload, timeout)
+        left = timeout if deadline is None else deadline - time.perf_counter()
+        if left < _MIN_CALL_S:
+            raise LLMError("no time left to answer", code="deadline")
+        try:
+            return _post(payload, min(timeout, left))
+        except LLMRateLimited as e:
+            if calls["shrunk"] or not _shrink(payload, e):
+                raise
+        calls["shrunk"] = 1
+        log_event("INFO", "llm_budget_shrunk", trace_id=trace_id, max_tokens=payload["max_tokens"])
+        return _call()
 
     def _on_retry(attempt: int, exc: Exception, delay: float) -> None:
         log_event("WARN", "llm_retry", trace_id=trace_id,
@@ -244,14 +294,16 @@ def answer(question: str, context: str, mode: str = "chat",
             max_delay=float(os.getenv("LLM_MAX_DELAY", "8")),
             jitter=True,
             on_retry=_on_retry,
+            give_up_at=None if deadline is None else deadline - _MIN_CALL_S,
         )
         breaker.record_success()
         log_event("INFO", "llm_ok", trace_id=trace_id, attempts=calls["n"])
         return LLMResult(text, True, "ok", calls["n"])
     except LLMError as e:
-        # Our own budget running out, or a long-winded reply, is not a
-        # provider failure; neither should open the breaker for everyone.
-        if e.code not in ("quota_exhausted", "truncated"):
+        # Our own budget or time running out, a long-winded reply and a full
+        # minute are not provider failures. A 429 costs one quick round trip,
+        # and the next visitor may well fit in the window again.
+        if e.code not in ("quota_exhausted", "truncated", "deadline", "rate_limited"):
             breaker.record_failure()
         log_event("ERROR", "llm_failed", trace_id=trace_id,
                   error_code=e.code, attempts=calls["n"], breaker=breaker.status())

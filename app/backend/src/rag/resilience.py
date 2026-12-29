@@ -33,9 +33,12 @@ class LLMError(Exception):
 class LLMRateLimited(LLMError):
     code = "rate_limited"
 
-    def __init__(self, message: str = "", retry_after: float | None = None):
+    def __init__(self, message: str = "", retry_after: float | None = None,
+                 tokens_over: int | None = None):
         super().__init__(message)
         self.retry_after = retry_after
+        # How many tokens the request was over what is left of the window.
+        self.tokens_over = tokens_over
 
 
 class LLMTimeout(LLMError):
@@ -63,11 +66,14 @@ def retry_with_backoff(
     retryable: tuple[type[Exception], ...] = RETRYABLE,
     sleep: Callable[[float], None] = time.sleep,
     on_retry: Callable[[int, Exception, float], None] | None = None,
+    give_up_at: float | None = None,
 ) -> T:
     """
     Call fn(); on a retryable exception, retry with exponential backoff
     (base_delay * 2**attempt) plus optional full jitter, capped at max_delay.
-    Honors exc.retry_after when present. Re-raises after max_retries.
+    Honors exc.retry_after when present. Re-raises after max_retries, and at
+    once when waiting can't help: the provider asks for longer than max_delay,
+    or the next attempt would start after give_up_at (time.perf_counter).
     """
     attempt = 0
     while True:
@@ -81,7 +87,11 @@ def retry_with_backoff(
                 delay += random.uniform(0.0, base_delay)
             retry_after = getattr(e, "retry_after", None)
             if retry_after:
-                delay = min(max_delay, max(delay, float(retry_after)))
+                if float(retry_after) > max_delay:
+                    raise
+                delay = max(delay, float(retry_after))
+            if give_up_at is not None and time.perf_counter() + delay > give_up_at:
+                raise
             if on_retry:
                 on_retry(attempt, e, delay)
             sleep(delay)

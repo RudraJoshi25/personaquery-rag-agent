@@ -3,7 +3,7 @@
 Structured JSON logging: one JSON object per line, queryable.
 
 Every event is written to stdout (for container log capture) and appended to
-logs/app.jsonl. Use a trace_id to correlate all events for one request.
+logs/app.jsonl (size-capped). Use a trace_id to correlate all events for one request.
 
     log_event("INFO", "retrieval", trace_id=tid, hits=8, latency_ms=37)
 """
@@ -14,6 +14,7 @@ import os
 import sys
 import threading
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from src.core.config import LOG_DIR
@@ -25,7 +26,25 @@ _MIN_LEVEL = _LEVELS.get(os.getenv("LOG_LEVEL", "INFO").upper(), 20)
 _TO_FILE = os.getenv("LOG_TO_FILE", "1").lower() in {"1", "true", "yes"}
 _TO_STDOUT = os.getenv("LOG_TO_STDOUT", "1").lower() in {"1", "true", "yes"}
 
+# Cloud Run's file system is the instance's own memory, so a log may not grow
+# without limit. Each log keeps one previous file: at most twice this per log.
+MAX_LOG_BYTES = int(os.getenv("LOG_MAX_BYTES", "1000000"))
+
 _lock = threading.Lock()
+
+
+def previous_log(path: Path) -> Path:
+    return path.with_name(path.name + ".1")
+
+
+def append_line(path: Path, line: str) -> None:
+    """Append one line, rotating the file once it is past MAX_LOG_BYTES."""
+    with _lock:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists() and path.stat().st_size >= MAX_LOG_BYTES:
+            os.replace(path, previous_log(path))
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
 
 
 def log_event(level: str, event: str, *, trace_id: str | None = None, **fields: Any) -> dict:
@@ -49,10 +68,7 @@ def log_event(level: str, event: str, *, trace_id: str | None = None, **fields: 
             stream = sys.stderr if level == "ERROR" else sys.stdout
             print(line, file=stream, flush=True)
         if _TO_FILE:
-            with _lock:
-                LOG_DIR.mkdir(parents=True, exist_ok=True)
-                with open(APP_LOG, "a", encoding="utf-8") as f:
-                    f.write(line + "\n")
+            append_line(APP_LOG, line)
     except Exception:
         pass  # logging must never break the request
     return rec

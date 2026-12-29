@@ -11,6 +11,9 @@ single-instance scale — do not mistake it for distributed rate limiting.
 """
 from __future__ import annotations
 
+import hashlib
+import ipaddress
+import secrets
 import threading
 import time
 from collections import deque
@@ -71,24 +74,42 @@ def get_limiter() -> InProcessRateLimiter:
     return _limiter
 
 
+def _same_visitor(addr: str) -> str:
+    """One IPv6 visitor holds a whole /64 and could rotate through it."""
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return addr
+    if ip.version == 6 and ip.ipv4_mapped is None:
+        return str(ipaddress.ip_network((ip, 64), strict=False))
+    return addr
+
+
 def client_id(request: Request) -> str:
-    # Anything left of what our proxies appended is client-supplied, so
-    # trusting the FIRST hop let anyone mint a fresh rate-limit identity per
-    # request. Count from the right instead: production XFF is
-    # "client, Cloudflare, Render-internal", so with TRUSTED_PROXY_HOPS=2 the
-    # caller is xff[-3]. Opt-in, because without a proxy the header is forged.
-    xff = request.headers.get("x-forwarded-for")
+    # Anything left of what our proxies appended is client-supplied, so count
+    # from the RIGHT: trusting the first hop let anyone mint a fresh identity
+    # per request. TRUSTED_PROXY_HOPS is how many entries our own proxies add
+    # after the caller's; see src/core/config.py for each host's value.
+    # Joined, because a client can send the header twice and get() returns
+    # only the first line, which would be theirs.
+    xff = ",".join(request.headers.getlist("x-forwarded-for"))
     peer = request.client.host if request.client else "unknown"
-    # TEMPORARY: confirm the production XFF shape matches TRUSTED_PROXY_HOPS.
-    # Logs IPs: remove once verified.
-    log_event("INFO", "xff_debug", xff=xff, peer=peer)
     if TRUST_PROXY and xff:
         hops = [h.strip() for h in xff.split(",") if h.strip()]
         if len(hops) > TRUSTED_PROXY_HOPS:
-            return hops[-(TRUSTED_PROXY_HOPS + 1)]
+            return _same_visitor(hops[-(TRUSTED_PROXY_HOPS + 1)])
     # Header shorter than the proxy chain: it didn't come through our
     # proxies as expected, so its entries can't be trusted.
-    return peer
+    return _same_visitor(peer)
+
+
+# New per process and never logged, so a logged id can't be matched back to an
+# address by hashing all of IPv4, or followed across restarts.
+_LOG_SALT = secrets.token_bytes(16)
+
+
+def _log_id(client: str) -> str:
+    return hashlib.blake2b(client.encode(), key=_LOG_SALT, digest_size=4).hexdigest()
 
 
 def rate_limit_dep(request: Request) -> str:
@@ -97,7 +118,7 @@ def rate_limit_dep(request: Request) -> str:
     cid = client_id(request)
     allowed, retry_after = limiter.check(cid)
     if not allowed:
-        log_event("WARN", "rate_limited", client=cid, retry_after_s=round(retry_after, 1))
+        log_event("WARN", "rate_limited", client=_log_id(cid), retry_after_s=round(retry_after, 1))
         raise HTTPException(
             status_code=429,
             detail="Rate limit exceeded. Please slow down and try again shortly.",

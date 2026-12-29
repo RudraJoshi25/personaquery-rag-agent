@@ -120,11 +120,15 @@ def read_pdf_pages(path: str) -> list[dict]:
     return pages
 
 
-def ingest_paths(paths: list[str], store: HybridStore) -> None:
+def ingest_paths(paths: list[str], store: HybridStore,
+                 kept: list[StoredChunk] | None = None) -> None:
+    """Chunk and embed `paths` and save the index. `kept` are finished chunks
+    that go first, for a source whose file is not at hand; they are embedded
+    again with the rest, so the result matches a full ingest."""
     embedder = get_embedder()
 
     max_chunks = int(os.getenv("MAX_CHUNKS", "600"))  # ✅ cap to avoid RAM blowups
-    all_chunks: list[StoredChunk] = []
+    all_chunks: list[StoredChunk] = list(kept or [])
 
     for p in paths:
         file_name = os.path.basename(p)
@@ -192,14 +196,14 @@ def ingest_paths(paths: list[str], store: HybridStore) -> None:
     store.build(vectors, all_chunks)
 
     # Precompute ColBERT late-interaction vectors once per chunk, so query time
-    # only ever has to encode the (short) question. Degrades to None (i.e. the
-    # old on-the-fly-per-query behavior) if ColBERT is unavailable in this
-    # environment — ingestion must never hard-fail on a reranking model.
+    # only ever has to encode the (short) question. Without them every question
+    # would re-encode the whole index, and the previous colbert_vecs.npz would
+    # stay behind next to new chunks. So stop here, before anything is written:
+    # the old index is complete and still works.
     doc_vecs = precompute_doc_vectors(texts)
-    if doc_vecs is not None:
-        store.set_colbert_vectors(doc_vecs)
-        print(f"[ingest] precomputed colbert vectors for {len(doc_vecs)} chunks", flush=True)
-    else:
-        print("[ingest] colbert unavailable at ingest time; queries will encode on the fly", flush=True)
+    if doc_vecs is None:
+        raise RuntimeError("ColBERT vectors could not be computed; storage/ was left as it was.")
+    store.set_colbert_vectors(doc_vecs)
+    print(f"[ingest] precomputed colbert vectors for {len(doc_vecs)} chunks", flush=True)
 
     store.save()

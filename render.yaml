@@ -70,6 +70,9 @@ services:
       # Render's proxy appends the real client IP to X-Forwarded-For.
       - key: TRUST_PROXY
         value: "true"
+      # Render's chain is "client, Cloudflare, Render-internal".
+      - key: TRUSTED_PROXY_HOPS
+        value: "2"
 
       # --- CORS: portfolio + PersonaQuery frontends ---
       # Exact frontend origin (e.g. https://personaquery.vercel.app), set in
