@@ -43,13 +43,15 @@ RRF_K = int(os.getenv("RRF_K", "60"))
 # What a profile is made of, most needed first. Searches, not passages: whichever document covers
 # a facet best is the one used.
 PROFILE_FACETS = (
-    "summary: degree, work rights and the role he is seeking",
+    # What he is and does comes first and the job search last: the model tends
+    # to open an introduction with the first passage it reads.
+    "about him: AI engineer building LLM systems",
+    "overview of his main projects",
+    "current work as an independent AI engineer",
+    "awards and publications: best paper",
     "Master of Computer Science degree, university",
     "work experience: developer and intern jobs",
-    "overview of his main projects",
-    "awards and publications: best paper",
-    "about him: AI engineer building LLM systems",
-    "current work as an independent AI engineer",
+    "summary: degree, work rights and the role he is seeking",
 )
 
 _store: HybridStore | None = None

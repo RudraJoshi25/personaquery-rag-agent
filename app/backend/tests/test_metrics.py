@@ -14,6 +14,7 @@ from src.eval.metrics import (
     hit_rate_at_k,
     keyword_match,
     noise_share,
+    opens_with_job_search,
     precision_at_k,
     recall_at_k,
     reciprocal_rank,
@@ -161,3 +162,13 @@ def test_check_phrases():
     assert check_phrases("Send an email", ["AI"])[0] == ["AI"]
     assert check_phrases("an AI/ML role", ["AI"])[0] == []
     assert check_phrases("a 30% waiver", ["30"])[0] == []
+
+
+def test_opens_with_job_search():
+    pitch = "Rudra Joshi is seeking a first commercial AI/ML role and has full Australian work rights [[cite:1]]."
+    assert opens_with_job_search("who is rudra joshi", pitch)
+    assert opens_with_job_search("why should i hire him", pitch)
+    assert not opens_with_job_search("what kind of job is he after", pitch)
+    assert not opens_with_job_search("Does he need visa sponsorship to work in Australia?", pitch)
+    # last is fine, first is not
+    assert not opens_with_job_search("who is rudra joshi", "He is an AI engineer in Sydney [[cite:1]]. " + pitch)

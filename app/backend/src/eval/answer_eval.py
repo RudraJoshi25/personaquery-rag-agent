@@ -35,6 +35,7 @@ from src.eval.metrics import (
     declines,
     evidence_coverage,
     noise_share,
+    opens_with_job_search,
     uncited_share,
     unsupported_citations,
 )
@@ -97,6 +98,8 @@ def score(row: dict[str, Any], rec: dict[str, Any], chunks: list[dict[str, Any]]
         fails.append("forbidden text")
     if unsupported:
         fails.append("unsupported citation")
+    if opens_with_job_search(row["question"], answer):
+        fails.append("opens with the job search")
     return {
         "passed": not fails,
         "fails": fails,

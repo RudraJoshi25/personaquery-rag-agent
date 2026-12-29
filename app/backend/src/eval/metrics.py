@@ -247,7 +247,7 @@ _GAP = (r"(?:stated|mentioned|specified|included|covered|listed|given|provided|"
 _DECLINE_RE = re.compile("|".join([
     rf"\bnot (?:\w+ )?{_GAP}\b",
     rf"\b(?:isn't|aren't|wasn't|weren't) (?:\w+ )?{_GAP}\b",
-    (r"\b(?:documents?|sources?|passages?|context|materials?|files?|cv|profile)(?: \w+)? "
+    (r"\b(?:documents?|sources?|passages?|context|materials?|files?|cv|notes?|profile)(?: \w+)? "
      r"(?:do|does|did)(?: not|n't)\b"),
     r"\bno (?:information|mention|details?|record|evidence|reference)\b",
     (r"\b(?:cannot|can't|can not|couldn't|could not|unable to) "
@@ -296,6 +296,24 @@ def declines(answer: str, lead_only: bool = False) -> bool:
     if lead_only:
         sents = sents[:1]
     return any(_DECLINE_RE.search(s.replace("’", "'")) for s in sents)
+
+
+_JOB_SEARCH_RE = re.compile(
+    r"\b(?:seek(?:s|ing)?|look(?:s|ing) for|job search|first commercial|open to (?:work|roles?)"
+    r"|work rights|available for (?:work|hire))\b", re.IGNORECASE)
+_ASKS_ABOUT_JOBS_RE = re.compile(
+    r"\b(?:jobs?|roles?|positions?|looking|seeking|available|availability|notice|start date|commercial|visa|"
+    r"sponsor\w*|work rights|authori[sz]ed|allowed to work|relocat\w*|move to)\b", re.IGNORECASE)
+
+
+def opens_with_job_search(question: str, answer: str) -> bool:
+    """
+    True if the first sentence is about the job Rudra wants when nobody asked.
+    "Who is Rudra" once opened with "is seeking a first commercial role".
+    "Why hire him" counts as not asking: the evidence comes first there.
+    """
+    first = (_sentences(answer) or [""])[0]
+    return bool(_JOB_SEARCH_RE.search(first)) and not _ASKS_ABOUT_JOBS_RE.search(question)
 
 
 def uncited_share(answer: str) -> float | None:

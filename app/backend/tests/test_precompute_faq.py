@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from scripts import precompute_faq as pf
+from src.eval.metrics import opens_with_job_search
 
 
 class _FakeEmbedder:
@@ -17,6 +18,11 @@ def test_overrides_resolve_and_cite_every_source():
         cited = {int(n) for m in re.findall(r"\[\[cite:([\d,\s]+)\]\]", o["answer"])
                  for n in m.split(",")}
         assert cited == {s["id"] for s in sources}, q
+
+
+def test_no_answer_opens_with_the_job_search_unasked():
+    for q, o in pf.FAQ_OVERRIDES.items():
+        assert not opens_with_job_search(q, o["answer"]), q
 
 
 def test_every_golden_question_has_a_written_answer():

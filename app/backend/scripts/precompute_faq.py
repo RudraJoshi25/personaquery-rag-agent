@@ -41,7 +41,8 @@ _FIRST_PERSON = re.compile(r"\b(i|my|me|mine)\b", re.IGNORECASE)
 # resolved against the CURRENT index at build time, so snippets never go
 # stale; a missing section fails the build rather than citing nothing.
 # [[cite:N]] refers to the N-th source in the list. House rules: third person,
-# answer first, each claim cited to a passage that states it, and where the
+# answer first, never opening with his job search unless that is the question
+# (tests/test_precompute_faq.py), each claim cited to a passage that states it, and where the
 # documents disagree (end months, who presses submit in JobPilot) only what
 # they agree on. Re-check an answer when its section in data/curated changes.
 
@@ -49,34 +50,30 @@ _FIRST_PERSON = re.compile(r"\b(i|my|me|mine)\b", re.IGNORECASE)
 # contain the name and left out the Master's; these are the ones about him.
 _WHO = {
     "answer": (
-        "Rudra Joshi is an AI engineer in Sydney, Australia [[cite:1]]. He holds "
-        "a Master of Computer Science from the University of Wollongong, "
-        "majoring in Machine Learning and Big Data [[cite:2]], has full "
-        "Australian work rights and is seeking his first commercial AI/ML or "
-        "software engineering role [[cite:3]]. In his own words, he builds \"AI "
-        "systems that run in production\" and cares about LLM grounding and "
-        "retrieval quality [[cite:4]]. He built and deployed PersonaQuery, the "
-        "retrieval-augmented assistant on his portfolio site [[cite:5]]. "
+        "Rudra Joshi is an AI engineer in Sydney, Australia [[cite:1]]. He "
+        "builds AI systems with a focus on LLM grounding and retrieval quality "
+        "[[cite:2]], including PersonaQuery, the assistant answering this "
+        "question [[cite:3]]. He co-authored the Cognitive-Chair paper, on a "
+        "brain-sensing wheelchair, which won Best Paper at AIST 2022 "
+        "[[cite:4]]. He holds a Master of Computer Science from the University "
+        "of Wollongong, majoring in Machine Learning and Big Data [[cite:5]]. "
         "Earlier, he interned in Vadodara, India, building an Android app at "
-        "TSPL and web app modules at Tntra [[cite:6]]. He also co-authored the "
-        "Cognitive-Chair paper, which won Best Paper at AIST 2022 [[cite:7]]."
+        "TSPL and web app modules at Tntra [[cite:6]]."
     ),
     "sources": [
         ("linkedin-profile.md", "Rudra Joshi on LinkedIn"),
-        ("education.md", "Master of Computer Science"),
-        ("Rudra_CV.pdf", "SUMMARY"),
         ("linkedin-profile.md", "About"),
         ("projects.md", "PersonaQuery", "Google Cloud"),
-        ("Rudra_CV.pdf", "EXPERIENCE"),
         ("awards-and-certifications.md", "IEEE Best Paper"),
+        ("education.md", "Master of Computer Science"),
+        ("Rudra_CV.pdf", "EXPERIENCE"),
     ],
 }
 
 _SUMMARY = {
     "answer": (
-        "Rudra has a Master of Computer Science and full Australian work rights, "
-        "and is seeking a first commercial AI/ML or software engineering role "
-        "[[cite:1]]. He is based in Sydney and open to relocation [[cite:2]].\n\n"
+        "Rudra is an AI engineer in Sydney who builds AI systems with hybrid "
+        "retrieval, evaluation and guardrails [[cite:1,2]].\n\n"
         "- **AI projects:** PersonaQuery, a retrieval-augmented assistant he "
         "built and deployed on Google Cloud Run [[cite:3]], and JobPilot, a "
         "6-stage job-application pipeline that uses Claude models [[cite:4]].\n"
@@ -86,7 +83,9 @@ _SUMMARY = {
         "Machine Learning and Big Data [[cite:6]], after a Bachelor of "
         "Technology at GSFC University [[cite:7]].\n"
         "- **Recognition:** co-author of the Cognitive-Chair paper, Best Paper at "
-        "AIST 2022 [[cite:8]]."
+        "AIST 2022 [[cite:8]].\n\n"
+        "He has full Australian work rights and is looking for a first commercial "
+        "AI/ML or software engineering role [[cite:1]]."
     ),
     "sources": [
         ("Rudra_CV.pdf", "SUMMARY"),
@@ -123,20 +122,18 @@ _EDUCATION = {
 _EXPERIENCE = {
     "answer": (
         "Rudra has worked as an independent AI engineer since July 2023, after "
-        "internships at two companies in Vadodara, India. He is seeking his "
-        "first commercial AI/ML or software engineering role [[cite:1,2,3]].\n\n"
+        "internships at two companies in Vadodara, India [[cite:1,2]].\n\n"
         "- **Independent AI Engineer (Jul 2023 to present):** self-directed work "
-        "building PersonaQuery and HealthEcho end-to-end [[cite:2]].\n"
+        "building PersonaQuery and HealthEcho end-to-end [[cite:1]].\n"
         "- **Android development, Technoride Solution Private Ltd, or TSPL (from "
         "Jan 2023 to mid-2023):** built an Android application end-to-end with "
         "a Spring Boot REST API, a MySQL database and analytics charts "
-        "[[cite:3,4]].\n"
+        "[[cite:2,3]].\n"
         "- **Engineering intern, Tntra (between Jun and Dec 2022):** built and "
-        "shipped web app modules [[cite:3]], then trained in data science, IoT, "
-        "cyber security and cloud computing [[cite:5]]."
+        "shipped web app modules [[cite:2]], then trained in data science, IoT, "
+        "cyber security and cloud computing [[cite:4]]."
     ),
     "sources": [
-        ("Rudra_CV.pdf", "SUMMARY"),
         ("linkedin-profile.md", "Independent AI Engineer"),
         ("Rudra_CV.pdf", "EXPERIENCE"),
         ("linkedin-profile.md", "Android Developer"),
@@ -285,8 +282,7 @@ _JOBPILOT = {
         "[[cite:2]], and a person presses submit [[cite:3]].\n"
         "- **Stack:** Python, the Anthropic SDK, Playwright, Pydantic and "
         "Tenacity [[cite:3]].\n\n"
-        "The portfolio site calls it a prototype with no measured results yet "
-        "[[cite:3]]."
+        "It is a prototype with no measured results yet [[cite:3]]."
     ),
     "sources": [
         ("projects.md", "JobPilot", "from sourcing"),
@@ -349,7 +345,7 @@ _PAPER = {
         "**Method:** electrodes pick up EEG and EOG signals, a pipeline extracts "
         "features and decodes the intended movement, and that command drives the "
         "motor controller [[cite:2]].\n\n"
-        "**Results:** the documents available here give no accuracy figures, "
+        "**Results:** Rudra's notes give no accuracy figures, "
         "hardware or dataset details; the paper itself is the place to check."
     ),
     "sources": [
@@ -379,15 +375,15 @@ _PUBLISHED = {
 # Cognitive-Chair paper, or implied a granted patent.
 _PATENT = {
     "answer": (
-        "Rudra is an applicant on one published Indian patent application; the "
-        "documents do not record a grant. It is titled \"Intelligent Face "
+        "Rudra is an applicant on one published Indian patent application. His "
+        "documents record no grant. It is titled \"Intelligent Face "
         "Recognition System using Deep Recurrent Neural Network\", application "
         "202211058943 A. It was filed on 15 October 2022 and published in Patent "
         "Office Journal No. 42/2022, dated 21 October 2022. It is a separate "
         "work from the Cognitive-Chair paper [[cite:1]].\n\n"
         "In plain terms, the title describes a system that recognises faces "
-        "using a neural network. What the application claims, and how the system "
-        "works, is not stated in the documents."
+        "using a neural network. Rudra's documents don't cover what it claims or "
+        "how the system works."
     ),
     "sources": [("awards-and-certifications.md", "Intelligent Face Recognition")],
 }
@@ -425,7 +421,7 @@ _AWARDS = {
 
 _SKILLS = {
     "answer": (
-        "Rudra's CV lists these skills:\n\n"
+        "Rudra works across AI, backend and web development:\n\n"
         "- **Programming:** Python, SQL, JavaScript, TypeScript [[cite:1]], and "
         "Java with Spring Boot from an Android internship [[cite:2]].\n"
         "- **AI / ML:** RAG, hybrid retrieval, embeddings, prompt engineering, "
@@ -451,11 +447,11 @@ _SKILLS = {
 
 _ROLES = {
     "answer": (
-        "Rudra is seeking a first commercial role in AI/ML or software "
-        "engineering [[cite:1]]. On LinkedIn he is open to AI Engineer, ML "
-        "Engineer, GenAI Engineer, LLM Engineer and Applied AI roles, with full "
-        "Australian work rights [[cite:2]]. He is based in Sydney and open to "
-        "relocation [[cite:3]].\n\n"
+        "Rudra is open to AI Engineer, ML Engineer, GenAI Engineer, LLM Engineer "
+        "and Applied AI roles, with full Australian work rights [[cite:2]]. It "
+        "would be his first commercial role, and software engineering is on the "
+        "list too [[cite:1]]. He is based in Sydney and open to relocation "
+        "[[cite:3]].\n\n"
         "What supports that fit:\n\n"
         "- **Retrieval and LLM systems:** PersonaQuery, built and deployed on "
         "Google Cloud Run [[cite:4]].\n"
@@ -512,10 +508,8 @@ FAQ_OVERRIDES = {
     # Facts only: an earlier generated version pitched him for "Senior" roles.
     "Why should we hire Rudra?": {
         "answer": (
-            "Rudra builds AI systems with evaluation and guardrails, and has a "
-            "Master of Computer Science and full Australian work rights. He is "
-            "seeking his first commercial AI/ML or software engineering role "
-            "[[cite:1]].\n\n"
+            "Rudra has put an AI system live and tests it on every push "
+            "[[cite:2,3]].\n\n"
             "- **Builds and deploys:** PersonaQuery is a retrieval-augmented "
             "assistant with inline citations, running on Google Cloud Run "
             "[[cite:2]].\n"
@@ -526,8 +520,11 @@ FAQ_OVERRIDES = {
             "MySQL [[cite:5]].\n"
             "- **Research:** co-author of a paper that won Best Paper at AIST "
             "2022 [[cite:6]].\n"
-            "- **Study:** a scholarship at the University of Wollongong, with a "
-            "major in Machine Learning and Big Data [[cite:7]]."
+            "- **Study:** a Master of Computer Science from the University of "
+            "Wollongong, majoring in Machine Learning and Big Data, with an "
+            "academic excellence scholarship [[cite:7]].\n\n"
+            "He has full Australian work rights and is looking for his first "
+            "commercial AI/ML or software engineering role [[cite:1]]."
         ),
         "sources": [
             ("Rudra_CV.pdf", "SUMMARY"),
@@ -633,23 +630,20 @@ FAQ_OVERRIDES = {
     "What is he working on right now?": {
         "answer": (
             "Rudra works as an independent AI engineer, on PersonaQuery, "
-            "HealthEcho and evaluation frameworks for LLM outputs [[cite:1]]. The "
-            "newest work in his documents:\n\n"
+            "HealthEcho and evaluation frameworks for LLM outputs [[cite:1]]. His "
+            "newest work:\n\n"
             "- **LLMRouter:** a gateway that picks a cheap or a strong model "
-            "[[cite:6]]. Claude wrote the first version in November 2026 at his "
+            "[[cite:5]]. Claude wrote the first version in November 2026 at his "
             "direction, and it has not been load-tested [[cite:2]].\n"
             "- **Portfolio site:** version 3 went live in December 2026 "
             "[[cite:3]].\n"
-            "- **Learning:** Azure AI Services and Kubernetes [[cite:4]].\n\n"
-            "He is also actively looking for AI, GenAI and LLM Engineer roles in "
-            "Sydney [[cite:5]]."
+            "- **Learning:** Azure AI Services and Kubernetes [[cite:4]]."
         ),
         "sources": [
             ("linkedin-profile.md", "Independent AI Engineer"),
             ("projects.md", "LLMRouter status"),
             ("projects.md", "Personal portfolio site"),
             ("Rudra_CV.pdf", "TECHNICAL SKILLS", "Currently learning"),
-            ("linkedin-profile.md", "About"),
             ("projects.md", "LLMRouter", "Go gateway"),
         ],
     },
@@ -769,8 +763,9 @@ FAQ_OVERRIDES = {
     },
     "Which stack is he strongest in?": {
         "answer": (
-            "The documents don't rank his skills, so this is what his projects "
-            "use.\n\n"
+            "His projects lean on Python for AI work and on TypeScript and React "
+            "for the web [[cite:1,3,4,5]]. His CV doesn't rank his skills, so here "
+            "is what each project uses.\n\n"
             "- **Python backends:** PersonaQuery runs a FastAPI backend on Google "
             "Cloud Run [[cite:1]], and its retrieval, fusion and chunking are "
             "custom code [[cite:2]].\n"
@@ -793,14 +788,14 @@ FAQ_OVERRIDES = {
     "How deep is his ML experience, really?": {
         "answer": (
             "It comes from study, research and personal projects, not yet from a "
-            "commercial role: he is seeking his first [[cite:1]].\n\n"
+            "commercial job [[cite:1]].\n\n"
             "- **Study:** a Master of Computer Science majoring in Machine "
             "Learning and Big Data [[cite:2]].\n"
             "- **Research:** co-author of the Cognitive-Chair paper on a "
             "wheelchair controlled through EEG and EOG signals, Best Paper at "
             "AIST 2022 [[cite:3]].\n"
             "- **Reinforcement learning:** a study of DDPG, TD3, SAC and PPO "
-            "across random seeds [[cite:4]]. The documents do not state its "
+            "across random seeds [[cite:4]]. His notes don't include its "
             "results.\n"
             "- **Retrieval:** PersonaQuery combines dense embeddings, BM25 and "
             "ColBERT reranking in custom code [[cite:5]], measured on a golden "
@@ -825,9 +820,7 @@ FAQ_OVERRIDES = {
     "How does PersonaQuery's RAG pipeline work under the hood?": _PIPELINE,
     "Has he shipped anything to production?": {
         "answer": (
-            "Yes, at portfolio scale. His CV describes AI systems \"deployed live "
-            "at portfolio scale\", and he is seeking his first commercial role "
-            "[[cite:1]].\n\n"
+            "Yes, at portfolio scale [[cite:1]]. Three things are live now:\n\n"
             "- **PersonaQuery:** this assistant, running on Google Cloud Run and "
             "powering \"Ask my AI\" on https://rudrajoshi.dev [[cite:2]].\n"
             "- **HealthEcho:** a full-stack symptom chatbot, live at "
@@ -848,12 +841,11 @@ FAQ_OVERRIDES = {
     # Never rank by inference: the generated version picked one itself.
     "Which project was the hardest, and why?": {
         "answer": (
-            "The documents don't say which project Rudra found hardest. They do "
-            "record a bug he diagnosed and fixed in PersonaQuery, where an "
-            "imbalance of passages surfaced the wrong person's contact details "
-            "[[cite:1,2]]. One research paper had filled 69 of the 84 passages, so "
-            "questions about him brought back the paper and its co-authors' "
-            "details. The fix was a chunk size for each document type [[cite:2]]."
+            "Rudra's notes don't name a hardest project, but they do describe a "
+            "bug he had to track down in PersonaQuery: questions about him brought "
+            "back someone else's contact details [[cite:1,2]]. One research paper "
+            "had filled 69 of the 84 passages. The fix was a chunk size for each "
+            "document type [[cite:2]]."
         ),
         "sources": [
             ("Rudra_CV.pdf", "KEYPROJECTS", "wrong-entity"),
@@ -862,8 +854,8 @@ FAQ_OVERRIDES = {
     },
     "Tell me about HealthEcho — what was the hardest part to build?": {
         "answer": (
-            "The documents don't say what was hardest about HealthEcho. What they "
-            "describe is a full-stack symptom chatbot: a Next.js 15 frontend posts "
+            "Rudra's notes don't say what was hardest about HealthEcho. It is a "
+            "full-stack symptom chatbot: a Next.js 15 frontend posts "
             "the visitor's text to an Express.js backend, which calls Together "
             "AI's Mixtral-8x7B model and returns brief advice [[cite:1]]."
         ),
@@ -871,8 +863,8 @@ FAQ_OVERRIDES = {
     },
     "What did the PPO vs SAC vs TD3 comparison actually find?": {
         "answer": (
-            "The findings are not stated in the documents. They describe the "
-            "design: DDPG, TD3, SAC and PPO compared in continuous action spaces, "
+            "Rudra's notes cover how the study was set up, not what it found. The "
+            "code compares DDPG, TD3, SAC and PPO in continuous action spaces, "
             "organised as six research questions and judged on reward "
             "convergence, training stability and sample efficiency across random "
             "seeds. The code is at "
@@ -895,7 +887,7 @@ FAQ_OVERRIDES = {
     },
     "What is a Brain-Computer Interface according to the paper?": {
         "answer": (
-            "The documents don't quote a definition from the paper. They describe "
+            "Rudra's notes don't quote the paper's definition. They describe "
             "the brain-computer interface (BCI) by what it does in "
             "Cognitive-Chair: electrodes pick up brainwave activity, a pipeline "
             "extracts features and decodes the intended movement, and that "
@@ -913,7 +905,7 @@ FAQ_OVERRIDES = {
         "answer": (
             "The title names one, a deep recurrent neural network: \"Intelligent "
             "Face Recognition System using Deep Recurrent Neural Network\" "
-            "[[cite:1]]. The documents give no layer details or other "
+            "[[cite:1]]. Rudra's documents give no layer details or other "
             "architectures."
         ),
         "sources": [("awards-and-certifications.md", "Intelligent Face Recognition")],
@@ -993,7 +985,7 @@ FAQ_OVERRIDES = {
             "analysis for each algorithm. It compares reward convergence, "
             "training stability and sample efficiency across random seeds "
             "instead of headline final scores [[cite:1]].\n\n"
-            "The documents do not state which algorithm did best."
+            "Rudra's notes don't say which algorithm did best."
         ),
         "sources": [("projects.md", "Deep Reinforcement Learning")],
     },
@@ -1008,6 +1000,7 @@ FAQ_OVERRIDES = {
 # need none: faq_cache.py sends every broad question to the profile or the pitch.
 FAQ_ALIASES = {
     "Are you human?": "Are you Rudra?",
+    "How does this chatbot actually work?": "How does PersonaQuery find an answer?",
     # Not "Are you an AI?": it caught "are you an AI engineer" (0.88).
     "How do I hire Rudra?": "How can I contact Rudra?",
     "How can I hire him?": "How can I contact Rudra?",
