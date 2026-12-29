@@ -2,6 +2,12 @@
 """Phase 5: API hardening — input validation, rate limiting, no leaks."""
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from starlette.requests import Request
 from starlette.testclient import TestClient
@@ -103,6 +109,7 @@ def test_induced_error_is_clean_no_leak(monkeypatch):
 def test_spoofed_forwarded_for_cannot_dodge_limit(monkeypatch):
     """A client-chosen first XFF hop must not become a fresh identity."""
     monkeypatch.setattr(rate_limit, "TRUST_PROXY", True)
+    monkeypatch.setattr(rate_limit, "TRUSTED_PROXY_HOPS", 0)
     monkeypatch.setattr(
         routes_chat, "run_rag",
         lambda q, top_k=8, mode="chat": {"answer": "ok", "sources": [], "trace_id": "t"},
@@ -133,7 +140,8 @@ def test_cors_rejects_foreign_vercel_app(client):
 
 
 def _req(xff=None, peer="10.9.9.9"):
-    headers = [(b"x-forwarded-for", xff.encode())] if xff else []
+    lines = [xff] if isinstance(xff, str) else xff or []
+    headers = [(b"x-forwarded-for", x.encode()) for x in lines]
     return Request({"type": "http", "headers": headers, "client": (peer, 1234)})
 
 
@@ -168,3 +176,57 @@ def test_startup_preloads_models(monkeypatch):
     with TestClient(app):
         pass
     assert calls == [1]
+
+
+# --- caller identity on Cloud Run ---------------------------------------------
+BACKEND = Path(__file__).resolve().parents[1]
+
+
+def _proxy_config(**env):
+    """(TRUST_PROXY, TRUSTED_PROXY_HOPS) as a fresh process would read them."""
+    base = {k: v for k, v in os.environ.items()
+            if k not in ("K_SERVICE", "TRUST_PROXY", "TRUSTED_PROXY_HOPS")}
+    code = ("import dotenv; dotenv.load_dotenv = lambda *a: None\n"
+            "from src.core import config as c; print([c.TRUST_PROXY, c.TRUSTED_PROXY_HOPS])")
+    out = subprocess.run([sys.executable, "-c", code], cwd=BACKEND, env={**base, **env},
+                         capture_output=True, text=True, check=True).stdout
+    return tuple(json.loads(out.lower()))
+
+
+def test_proxy_defaults_are_safe_everywhere():
+    assert _proxy_config() == (False, 0)                        # no proxy: the header is forged
+    assert _proxy_config(K_SERVICE="personaquery") == (True, 0)
+    assert _proxy_config(K_SERVICE="personaquery", TRUST_PROXY="false") == (False, 0)
+
+
+@pytest.fixture
+def on_cloud_run(monkeypatch):
+    monkeypatch.setattr(rate_limit, "TRUST_PROXY", True)
+    monkeypatch.setattr(rate_limit, "TRUSTED_PROXY_HOPS", 0)
+
+
+@pytest.mark.parametrize("xff", [
+    "198.51.100.4",                                 # as Google sends it
+    "6.6.6.6,198.51.100.4",                         # client sent its own header
+    "6.6.6.6, 7.7.7.7, 198.51.100.4",
+    ["6.6.6.6", "198.51.100.4"],                    # ... or a second header line
+])
+def test_cloud_run_identity_is_the_address_google_appended(on_cloud_run, xff):
+    assert rate_limit.client_id(_req(xff)) == "198.51.100.4"
+
+
+def test_ipv6_visitor_is_one_identity_per_64(on_cloud_run):
+    ids = {rate_limit.client_id(_req(f"2001:db8:1:2::{i}")) for i in range(1, 5)}
+    assert len(ids) == 1
+    assert rate_limit.client_id(_req("2001:db8:1:3::1")) not in ids
+
+
+def test_no_visitor_address_is_logged(monkeypatch, on_cloud_run):
+    logged = []
+    monkeypatch.setattr(rate_limit, "log_event", lambda *a, **k: logged.append((a, k)))
+    rate_limit._limiter = rate_limit.InProcessRateLimiter(limit=1, window_s=60)
+    rate_limit.rate_limit_dep(_req("198.51.100.4"))
+    with pytest.raises(rate_limit.HTTPException):
+        rate_limit.rate_limit_dep(_req("198.51.100.4"))
+    assert [a[1] for a, _ in logged] == ["rate_limited"]
+    assert "198.51" not in repr(logged) and "10.9.9.9" not in repr(logged)

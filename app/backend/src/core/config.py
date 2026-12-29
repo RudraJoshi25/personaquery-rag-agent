@@ -34,8 +34,15 @@ INJECTION_GUARD_ENABLED = os.getenv("INJECTION_GUARD_ENABLED", "true").lower() i
 MAX_QUESTION_CHARS = int(os.getenv("MAX_QUESTION_CHARS", "300"))
 RATE_LIMIT_REQUESTS = int(os.getenv("RATE_LIMIT_REQUESTS", "20"))
 RATE_LIMIT_WINDOW_S = float(os.getenv("RATE_LIMIT_WINDOW_S", "60"))
-# Only true behind a reverse proxy that appends X-Forwarded-For (Render does).
-TRUST_PROXY = os.getenv("TRUST_PROXY", "false").lower() in {"1", "true", "yes"}
-# Proxies that append to X-Forwarded-For after the client. Production is
-# "client, Cloudflare, Render-internal" -> 2.
-TRUSTED_PROXY_HOPS = int(os.getenv("TRUSTED_PROXY_HOPS", "2"))
+# Who the caller is, for rate limiting. Google's front end appends the address
+# it saw as the LAST X-Forwarded-For entry of a direct run.app request, so
+# hops=0 is right there, and nothing a client sends can move it. (Observed by
+# others, not in Google's container contract; a load balancer or Cloudflare in
+# front adds entries and needs a higher number.) Cloud Run always sets
+# K_SERVICE; without it the header is not trusted unless TRUST_PROXY says so.
+TRUST_PROXY = os.getenv(
+    "TRUST_PROXY", "true" if os.getenv("K_SERVICE") else "false",
+).lower() in {"1", "true", "yes"}
+# Entries our own proxies append AFTER the caller's. Too low only makes
+# visitors share a limit; too high lets a client choose its identity.
+TRUSTED_PROXY_HOPS = int(os.getenv("TRUSTED_PROXY_HOPS", "0"))
