@@ -28,11 +28,13 @@ CORRECTIONS: list[tuple[str, str]] = [
     ("LangChain, LlamaIndex, ", ""),
     ("LangChain/LlamaIndex, ", ""),
     (", Sentence-Transformers", ""),
-    ("Groq (Llama-3.3-70B)", "Groq (Qwen3.8-27B, GPT-OSS-20B)"),
+    ("Groq (Llama-3.3-70B)", "Groq (Qwen3.8-27B)"),
     ("all-MiniLM-L6-v2, 384-dim", "bge-small-en-v1.5 via FastEmbed, 384-dim"),
     ("a 20-case golden-set", "an 18-case golden-set"),
     (": 100% recall@8, 65% source-precision@8", ""),
     (", 29 tests", ""),
+    ("via an identity-query detector and source weighting", "by giving each document type its own chunk size"),
+    ("Patent \u2014 Indian Government:", "Published Indian patent application:"),
 ]
 
 _COMPILED = [(re.compile(re.escape(p).replace(r"\ ", r"\s+")), r) for p, r in CORRECTIONS]

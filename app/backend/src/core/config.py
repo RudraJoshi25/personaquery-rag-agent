@@ -32,8 +32,13 @@ INJECTION_GUARD_ENABLED = os.getenv("INJECTION_GUARD_ENABLED", "true").lower() i
 
 # API hardening
 MAX_QUESTION_CHARS = int(os.getenv("MAX_QUESTION_CHARS", "300"))
-RATE_LIMIT_REQUESTS = int(os.getenv("RATE_LIMIT_REQUESTS", "20"))
+RATE_LIMIT_REQUESTS = int(os.getenv("RATE_LIMIT_REQUESTS", "10"))
 RATE_LIMIT_WINDOW_S = float(os.getenv("RATE_LIMIT_WINDOW_S", "60"))
+# Model answers one visitor may have in 24 hours. The free tier's quota is one
+# pool for everybody; saved answers don't count and stay available.
+VISITOR_DAILY_ANSWERS = int(os.getenv("VISITOR_DAILY_ANSWERS", "40"))
+# Largest request body read. 300 characters of question fit many times over.
+MAX_BODY_BYTES = int(os.getenv("MAX_BODY_BYTES", "8192"))
 # Who the caller is, for rate limiting. Google's front end appends the address
 # it saw as the LAST X-Forwarded-For entry of a direct run.app request, so
 # hops=0 is right there, and nothing a client sends can move it. (Observed by

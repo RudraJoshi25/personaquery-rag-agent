@@ -89,7 +89,7 @@ organisation and tooling used in dynamic web applications.
   and a guitarist in the university band, Diversity Band.
 <!-- LinkedIn also lists a school. It never reached the index and is left out. -->
 
-## Interests outside work
+## Hobbies and interests
 
 Rudra's interests outside work are guitar, basketball (state level), drawing,
 travelling, self-development and gaming.

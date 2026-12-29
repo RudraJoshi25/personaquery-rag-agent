@@ -237,14 +237,36 @@ def test_deadline_bounds_calls_and_retries(monkeypatch):
         raise llm.requests.Timeout("slow")
 
     monkeypatch.setattr(llm._session, "post", slow_post)
-    monkeypatch.setenv("LLM_TIMEOUT", "15")
     res = llm.answer("q", "ctx", deadline=125.0)
     assert res.status == "timeout" and not res.ok
-    assert timeouts == [15.0, 10.0]                 # the second attempt gets what is left
+    assert timeouts == [12.0, 12.0]                 # a call that hangs is tried again
     assert clock["t"] <= 125.0
     clock["t"] = 124.0                              # retrieval used it all up
     assert llm.answer("q", "ctx", deadline=125.0).status == "deadline"
     assert len(timeouts) == 2
+
+
+@pytest.mark.parametrize("body", [ValueError("html"), None, []])
+def test_ok_status_with_a_bad_body_is_a_provider_failure(monkeypatch, body):
+    class Resp:
+        status_code, headers, text = 200, {}, ""
+
+        def json(self):
+            if isinstance(body, Exception):
+                raise body
+            return body
+
+    monkeypatch.setattr(llm._session, "post", lambda *a, **k: Resp())
+    monkeypatch.setenv("LLM_MAX_RETRIES", "0")
+    assert llm.answer("q", "ctx").status == "server_error"
+
+
+def test_a_refused_call_is_given_back_to_the_daily_budget(monkeypatch):
+    _patch_post(monkeypatch, [FakeResp(429, {})])
+    monkeypatch.setenv("LLM_MAX_RETRIES", "0")
+    before = llm.calls_today()
+    assert llm.answer("q", "ctx").status == "rate_limited"
+    assert llm.calls_today() == before
 
 
 def test_truncated_answer_accepts_near_miss_markers(monkeypatch):

@@ -61,6 +61,27 @@ def cache(tmp_path, monkeypatch):
     get_embedding_cache().clear()
 
 
+BIO, PITCH, MAIL = "Who is Rudra Joshi?", "Why should we hire Rudra?", "What is the email?"
+
+
+@pytest.mark.parametrize("q, answer", [
+    ("who is he", BIO), ("tell me about him", BIO), ("why should i hire him", PITCH), ("is he any good", PITCH),
+    ("his email", MAIL),
+    # needs the model: another length, a negation, half of two questions
+    ("describe rudra in two sentences", None), ("why not hire him", None),
+    ("doesn't he have an email", None), ("his email and his visa status", None),
+    # not about Rudra in general, so never the bio
+    ("how do i hire him", None), ("are you human", None), ("what did he do in 2022?", None),
+])
+def test_which_saved_answer(cache, monkeypatch, q, answer):
+    fake = cache([{"question": q_, "answer": q_, "embedding": v}
+                  for q_, v in ((BIO, [0.0, 1.0, 0.0]), (PITCH, [0.0, 1.0, 0.0]), (MAIL, [1.0, 0.0, 0.0]))])
+    # 0.9 from the email entry when it is about email, otherwise close to nothing.
+    monkeypatch.setattr(fake, "embed_query", lambda t: [0.9, 0.0, 0.436] if "email" in t else [0.0, 0.5, 0.866])
+    hit = faq_cache.lookup_faq(q)
+    assert (hit and hit["faq_matched"]) == answer
+
+
 def test_entries_without_embedding_are_embedded_once(cache):
     fake = cache([{"question": "What is the email?", "answer": "e"},
                   {"question": "Where?", "answer": "w", "embedding": [0.0, 1.0]}])

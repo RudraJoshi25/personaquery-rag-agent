@@ -38,9 +38,9 @@ separate Next.js frontend (`app/frontend-next`).
 versions ran a multi-provider failover chain, then Anthropic Claude, then
 Hugging Face Llama-3.3-70B.
 
-**Grounding:** only the passages an answer cites are returned as its sources. A
-generated answer with no citation is blocked and replaced with cited text from
-the documents.
+**Grounding:** only the passages an answer cites are returned as its sources. Unless
+it says the documents don't state the answer, a generated answer with no
+citation is replaced with cited text from the documents.
 
 **Repository:** https://github.com/RudraJoshi25/personaquery-rag-agent
 
@@ -51,10 +51,10 @@ the documents.
 - **Search by keyword:** BM25 (Okapi, via `rank-bm25`)
 - **Fusion:** Reciprocal Rank Fusion, k=60, which combines ranks, so BM25 and
   cosine scores need no calibration
-- **Reranking:** ColBERT late interaction (`answerai-colbert-small-v1`) decides
-  the final order, and passages far below the best match are dropped
+- **Reranking:** ColBERT late interaction (`answerai-colbert-small-v1`) scores
+  every passage and picks the top eight
 - **Broad questions:** "who is Rudra" is searched as the parts of a profile
-  (summary, degree, experience, projects, awards), one passage for each
+  (summary, degree, experience, projects, awards, about, current work), one passage for each
 - **Chunking:** by section, with a size per document type: up to 90 words for
   the CV, 140 for LinkedIn and 160 for project notes
 - **Storage:** a NumPy matrix plus JSONL chunks, with no external vector
@@ -122,7 +122,8 @@ disconnect mid-stream. CI also runs `go vet` and `staticcheck`.
 authentication yet.
 
 **Authorship:** Claude wrote the first version in November 2026 at Rudra's
-direction. Rudra directs, runs, measures and reviews the work.
+direction. Under the project's working agreement the AI assistant writes the
+code, and Rudra directs, runs, measures and reviews it.
 
 **Repository:** https://github.com/RudraJoshi25/LLMRouter
 

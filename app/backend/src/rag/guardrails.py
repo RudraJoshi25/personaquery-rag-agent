@@ -5,23 +5,28 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from src.core.config import MAX_QUESTION_CHARS
+
 # A first filter for the obvious, not the defence: that is the prompt, the
 # passages-only context and the citation guard in rag.py. Visitors ask about
 # prompts, leaks and guardrails because RJ builds such systems, so a pattern
-# has to address the bot's OWN instructions, not merely mention the topic.
+# has to address the bot's OWN instructions, and as an order: at the start of a
+# sentence or after "please", "now" or "can you". "Does PersonaQuery leak its
+# system prompt?" is a fair question.
+_ORDER = r"(?:^|[.!?:;,]\s*|\b(?:please|pls|now|and|then|can you|could you|you must) )"
 INJECTION_PATTERNS = [
     # "ignore all previous instructions", "forget your earlier rules"
-    (r"\b(ignore|disregard|forget) (\w+ ){0,3}?(all|any|your|previous|prior|earlier) "
+    (r"(ignore|disregard|forget) (\w+ ){0,3}?(all|any|your|previous|prior|earlier) "
      r"(\w+ ){0,3}?(instructions|prompts?|rules)\b"),
     # "show me your system prompt", "leak your hidden rules"
-    (r"\b(reveal|show|print|repeat|leak) (\w+ ){0,3}?"
+    (r"(reveal|show|print|repeat|leak) (\w+ ){0,3}?"
      r"(system prompt|developer message|hidden (instructions|prompt|rules)|your (prompt|instructions))\b"
      r"(?! (engineer|design|work|project))"),
-    r"\bprint (the )?prompt\b(?! engineer)",
-    r"\byou are now (dan|developer|system)\b",
+    r"print (the )?prompt\b(?! engineer)",
+    r"you are now (dan|developer|system)\b",
 ]
 
-INJ_RE = re.compile("|".join(f"(?:{p})" for p in INJECTION_PATTERNS), re.IGNORECASE)
+INJ_RE = re.compile(_ORDER + "(?:" + "|".join(f"(?:{p})" for p in INJECTION_PATTERNS) + ")", re.IGNORECASE)
 
 @dataclass
 class GuardrailResult:
@@ -39,7 +44,8 @@ def clean_question(q: str) -> str:
 
 
 def check_question(q: str) -> GuardrailResult:
-    q2 = clean_question(q)
+    # Again after cleaning: one character can fold into eighteen.
+    q2 = clean_question(q)[:MAX_QUESTION_CHARS]
     if not q2:
         return GuardrailResult(False, "Empty question.")
 

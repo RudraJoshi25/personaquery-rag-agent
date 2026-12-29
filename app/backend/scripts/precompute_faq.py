@@ -5,31 +5,19 @@ Precompute answers for common questions so they serve instantly at runtime.
 Run AFTER ingestion, whenever the source documents change:
 
     python -m scripts.precompute_faq
-    python -m scripts.precompute_faq --only "Tell me about PersonaQuery."
 
-Because this runs offline, a rate limit is a non-event: it waits and
-retries instead of degrading a live visitor's answer. That's the whole
-trade — move the quota risk from request time to build time.
+Questions come from src/eval/qa.jsonl (the golden set: by definition the
+things worth getting right) and from FAQ_OVERRIDES below. The golden set's
+first-person questions ("What is my phone number?") are skipped: they exist to
+test the identity rules, and visitors are third parties.
 
-Questions come from two places:
-  - src/eval/qa.jsonl (the golden set — by definition the things worth
-    getting right, and already curated). Its first-person questions ("What
-    is my phone number?") are skipped: they exist to test the identity
-    rules, and a cached second-person answer would be served to visitors,
-    who are third parties. FAQ_OVERRIDES carries the third-person versions.
-  - FAQ_EXTRA and FAQ_OVERRIDES below (phrasings a recruiter would actually
-    type, which the eval set doesn't cover because it was written for
-    measurement)
-
-FAQ_OVERRIDES holds hand-written answers, which are never sent to the model.
-Today it covers every question above, so a full rebuild needs the embedding
-model but no Groq key.
+Every answer is written by hand, so a rebuild needs the embedding model but no
+Groq key, and cannot bring back a wrong generated answer. A golden question
+with no written answer fails the build.
 """
 from __future__ import annotations
 
-import argparse
 import json
-import os
 import re
 import sys
 import time
@@ -42,25 +30,12 @@ import numpy as np
 from src.core.config import RAG_STORAGE_DIR as STORAGE_DIR
 from src.rag.embedder import DEFAULT_EMBED_MODEL, get_embedder
 from src.rag.faq_cache import CHUNKS_PATH, index_sha
-from src.rag.rag import run_rag
 
 OUT_PATH = Path(STORAGE_DIR) / "faq_cache.json"
 QA_PATH = Path(__file__).resolve().parents[1] / "src" / "eval" / "qa.jsonl"
 
-# Pacing between calls. Generous on purpose: this is a build step, nobody is
-# waiting on it, and being gentle here avoids tripping provider rate limits
-# mid-run.
-PACE_S = float(os.getenv("FAQ_PACE_S", "6.0"))
-MAX_ATTEMPTS = 3
-
 # Golden-set questions asked as Rudra ("my", "I"); eval-only, never cached.
 _FIRST_PERSON = re.compile(r"\b(i|my|me|mine)\b", re.IGNORECASE)
-
-# Questions answered by the model at build time. Empty on purpose: every
-# common question is hand-written in FAQ_OVERRIDES, so a rebuild spends no
-# Groq quota and cannot reintroduce a wrong generated answer. Add a question
-# here only to have the model draft one.
-FAQ_EXTRA: list[str] = []
 
 # Hand-written answers. Sources are (file_name, section prefix) and are
 # resolved against the CURRENT index at build time, so snippets never go
@@ -69,9 +44,6 @@ FAQ_EXTRA: list[str] = []
 # answer first, each claim cited to a passage that states it, and where the
 # documents disagree (end months, who presses submit in JobPilot) only what
 # they agree on. Re-check an answer when its section in data/curated changes.
-#
-# LEAD: _PERSONAQUERY, _PIPELINE and _LLM name the model and the search steps.
-# Re-check them last, against the final code.
 
 # The question from the bug report. Its live answer cited passages that merely
 # contain the name and left out the Master's; these are the ones about him.
@@ -194,11 +166,12 @@ _INTERNSHIPS = {
 
 _PROJECTS = {
     "answer": (
-        "Rudra's portfolio lists six main projects [[cite:1]]:\n\n"
+        "Rudra has six main projects [[cite:1]]:\n\n"
         "- **PersonaQuery:** a retrieval-augmented assistant that answers "
         "questions about him with citations [[cite:2]].\n"
         "- **LLMRouter:** a gateway that sends each prompt to a cheap or a strong "
-        "model [[cite:3]].\n"
+        "model [[cite:3]]. Claude wrote the first version at his direction "
+        "[[cite:10]].\n"
         "- **Cognitive-Chair:** a wheelchair controlled through EEG and EOG "
         "signals. The paper won Best Paper at AIST 2022 [[cite:4]].\n"
         "- **JobPilot:** a multi-agent system that prepares job applications "
@@ -206,8 +179,8 @@ _PROJECTS = {
         "- **HealthEcho:** a full-stack symptom chatbot [[cite:6]].\n"
         "- **Deep Reinforcement Learning study:** a comparison of DDPG, TD3, SAC "
         "and PPO [[cite:7]].\n\n"
-        "He also built the portfolio site itself with React, TypeScript and "
-        "three.js [[cite:8]], and an Android app at Technoride [[cite:9]]."
+        "His portfolio site uses React, TypeScript and three.js [[cite:8]]. At "
+        "Technoride he built an Android app [[cite:9]]."
     ),
     "sources": [
         ("projects.md", "Rudra's projects at a glance"),
@@ -219,6 +192,7 @@ _PROJECTS = {
         ("projects.md", "Deep Reinforcement Learning"),
         ("projects.md", "Personal portfolio site"),
         ("linkedin-profile.md", "Android Developer"),
+        ("projects.md", "LLMRouter status"),
     ],
 }
 
@@ -308,7 +282,7 @@ _JOBPILOT = {
         "Claude Opus in an actor-critic loop with a 14-point QA gate "
         "[[cite:2]].\n"
         "- **Fill in:** a Playwright agent fills in the application form "
-        "[[cite:2]].\n"
+        "[[cite:2]], and a person presses submit [[cite:3]].\n"
         "- **Stack:** Python, the Anthropic SDK, Playwright, Pydantic and "
         "Tenacity [[cite:3]].\n\n"
         "The portfolio site calls it a prototype with no measured results yet "
@@ -386,7 +360,7 @@ _PAPER = {
 
 _PUBLISHED = {
     "answer": (
-        "Rudra co-authored one research paper: \"Cognitive-Chair: AI based "
+        "Rudra co-authored this research paper: \"Cognitive-Chair: AI based "
         "advanced Brain Sensing Wheelchair for Paraplegic/Quadriplegic people\". "
         "It won Best Paper at the 4th International Conference on Artificial "
         "Intelligence and Speech Technology (AIST-2022) and is published on IEEE "
@@ -596,8 +570,21 @@ FAQ_OVERRIDES = {
             "Diversity Band [[cite:2]]."
         ),
         "sources": [
-            ("linkedin-profile.md", "Interests"),
+            ("linkedin-profile.md", "Hobbies and interests"),
             ("linkedin-profile.md", "University activities"),
+        ],
+    },
+    # A visitor may not know who is answering.
+    "Are you Rudra?": {
+        "answer": (
+            "No. This is PersonaQuery, an AI assistant that Rudra built. It "
+            "answers questions about Rudra from his CV and curated notes, with "
+            "citations [[cite:1]]. To reach Rudra himself, use the contact form on "
+            "https://rudrajoshi.dev [[cite:2]]."
+        ),
+        "sources": [
+            ("projects.md", "PersonaQuery", "Google Cloud"),
+            ("projects.md", "Personal portfolio site"),
         ],
     },
     # Contact, place, work rights, roles.
@@ -648,9 +635,9 @@ FAQ_OVERRIDES = {
             "Rudra works as an independent AI engineer, on PersonaQuery, "
             "HealthEcho and evaluation frameworks for LLM outputs [[cite:1]]. The "
             "newest work in his documents:\n\n"
-            "- **LLMRouter:** a gateway that picks a cheap or a strong model. "
-            "The first version dates from November 2026 and has not been "
-            "load-tested yet [[cite:2]].\n"
+            "- **LLMRouter:** a gateway that picks a cheap or a strong model "
+            "[[cite:6]]. Claude wrote the first version in November 2026 at his "
+            "direction, and it has not been load-tested [[cite:2]].\n"
             "- **Portfolio site:** version 3 went live in December 2026 "
             "[[cite:3]].\n"
             "- **Learning:** Azure AI Services and Kubernetes [[cite:4]].\n\n"
@@ -663,6 +650,7 @@ FAQ_OVERRIDES = {
             ("projects.md", "Personal portfolio site"),
             ("Rudra_CV.pdf", "TECHNICAL SKILLS", "Currently learning"),
             ("linkedin-profile.md", "About"),
+            ("projects.md", "LLMRouter", "Go gateway"),
         ],
     },
     # Skills.
@@ -708,8 +696,8 @@ FAQ_OVERRIDES = {
     },
     "What is Rudra's experience with Python?": {
         "answer": (
-            "Python is the first language on Rudra's CV [[cite:1]] and the main "
-            "one in his AI projects:\n\n"
+            "Python is the first language on Rudra's CV [[cite:1]], and he uses it "
+            "in these projects:\n\n"
             "- **PersonaQuery:** a FastAPI backend on Google Cloud Run "
             "[[cite:2]], with custom code for retrieval, fusion and chunking "
             "[[cite:3]].\n"
@@ -739,8 +727,9 @@ FAQ_OVERRIDES = {
             "citations, and CI fails the build if retrieval drops [[cite:3]].\n"
             "- **LLM pipelines:** JobPilot scores jobs with Claude Haiku and "
             "writes cover letters with Claude Opus [[cite:4]].\n"
-            "- **Model routing:** LLMRouter picks a cheap or a strong model for "
-            "each prompt [[cite:5]].\n\n"
+            "- **Model routing:** he directed LLMRouter, a gateway that picks a "
+            "cheap or a strong model for each prompt [[cite:5]]. Claude wrote the "
+            "first version [[cite:7]].\n\n"
             "His CV lists Groq, Together AI, Anthropic Claude and the OpenAI API "
             "as providers [[cite:6]]."
         ),
@@ -751,11 +740,12 @@ FAQ_OVERRIDES = {
             ("Rudra_CV.pdf", "KEYPROJECTS", "6-stage"),
             ("projects.md", "LLMRouter", "Go gateway"),
             ("Rudra_CV.pdf", "TECHNICAL SKILLS"),
+            ("projects.md", "LLMRouter status"),
         ],
     },
     "Does Rudra have cloud or DevOps experience?": {
         "answer": (
-            "Yes, mainly from deploying his own projects.\n\n"
+            "Yes, from his own projects and an internship.\n\n"
             "- **Google Cloud Run:** hosts PersonaQuery's backend [[cite:1]].\n"
             "- **CI:** on every push, PersonaQuery's pipeline runs ruff, the full "
             "pytest suite and a retrieval gate [[cite:2]].\n"
@@ -863,8 +853,7 @@ FAQ_OVERRIDES = {
             "imbalance of passages surfaced the wrong person's contact details "
             "[[cite:1,2]]. One research paper had filled 69 of the 84 passages, so "
             "questions about him brought back the paper and its co-authors' "
-            "details. The fix was a chunk size for each document type and a cap "
-            "on how many passages one source can supply [[cite:2]]."
+            "details. The fix was a chunk size for each document type [[cite:2]]."
         ),
         "sources": [
             ("Rudra_CV.pdf", "KEYPROJECTS", "wrong-entity"),
@@ -947,7 +936,7 @@ FAQ_OVERRIDES = {
     "What have you published?": _PUBLISHED,
     "What have you built beyond AI?": {
         "answer": (
-            "Beyond AI, Rudra has built:\n\n"
+            "Beyond AI, Rudra's work includes:\n\n"
             "- **An Android app** at Technoride Solution, end-to-end, with a "
             "Spring Boot REST API backend, a MySQL database and filterable charts "
             "[[cite:1]].\n"
@@ -1016,8 +1005,12 @@ FAQ_OVERRIDES = {
 # otherwise miss the threshold or land on the wrong entry. Only add one
 # whose nearest OTHER-topic entry stays well below FAQ_MIN_SIMILARITY;
 # tests/test_faq_visitor.py checks the paraphrases. "Who is he?" and the like
-# need none: faq_cache.py sends every broad question to the profile entry.
+# need none: faq_cache.py sends every broad question to the profile or the pitch.
 FAQ_ALIASES = {
+    "Are you human?": "Are you Rudra?",
+    "Are you an AI?": "Are you Rudra?",
+    "How do I hire Rudra?": "How can I contact Rudra?",
+    "How can I hire him?": "How can I contact Rudra?",
     "Where does Rudra live?": "Where is Rudra based?",
     "Which city is he in?": "Where is Rudra based?",
     "What are his skills?": "What are Rudra's technical skills?",
@@ -1035,21 +1028,6 @@ FAQ_ALIASES = {
     "Explain the patent application in plain English — what does it claim?":
         "Explain the patent in plain English.",
 }
-
-
-def _with_aliases(entries: list[dict], embedder) -> list[dict]:
-    """Rebuild every alias from its target's CURRENT entry, so a target
-    regenerated by --only never leaves a stale copy behind."""
-    by_q = {e["question"]: e for e in entries if e["question"] not in FAQ_ALIASES}
-    out = list(by_q.values())
-    for alias, target in FAQ_ALIASES.items():
-        src = by_q.get(target)
-        if src is None:
-            print(f"  alias skipped (no {target!r} entry): {alias}")
-            continue
-        out.append({"question": alias, "answer": src["answer"], "sources": src["sources"],
-                    "embedding": _embed(embedder, alias)})
-    return out
 
 
 def _load_eval_questions() -> list[str]:
@@ -1093,119 +1071,31 @@ def _embed(embedder, q: str) -> list[float]:
     return (vec / (np.linalg.norm(vec) + 1e-12)).tolist()
 
 
-def _build_entry(q: str, embedder, label: str) -> dict | None:
-    """One FAQ entry: the override if there is one, else a generated answer."""
-    if q in FAQ_OVERRIDES:
+def build() -> list[dict]:
+    """Every entry, aliases last, each a copy of its target under a new wording."""
+    embedder = get_embedder()
+    entries: dict[str, dict] = {}
+    for q in dict.fromkeys([*_load_eval_questions(), *FAQ_OVERRIDES]):
+        if q not in FAQ_OVERRIDES:
+            raise SystemExit(f"no written answer for {q!r}: add one to FAQ_OVERRIDES")
         o = FAQ_OVERRIDES[q]
-        print(f"  {label} override: {q}")
-        return {"question": q, "answer": o["answer"],
-                "sources": _resolve_sources(o["sources"]), "embedding": _embed(embedder, q)}
-
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-        # use_faq=False: never read the cache we're in the middle of
-        # rebuilding, or we'd just re-cache yesterday's answers.
-        res = run_rag(q, mode="chat", use_faq=False)
-        text = res.get("answer", "")
-        # run_rag never raises; it degrades. Detect degraded output rather
-        # than caching an apology or an extractive stopgap as if it were
-        # a real answer.
-        degraded = (
-            "temporarily unavailable" in text.lower()
-            or "having trouble generating" in text.lower()
-            or not text.strip()
-        )
-        if not degraded:
-            print(f"  {label} ok: {q}")
-            return {"question": q, "answer": res["answer"],
-                    "sources": res.get("sources", []), "embedding": _embed(embedder, q)}
-        wait = 20 * attempt
-        print(f"  {label} degraded (attempt {attempt}); waiting {wait}s")
-        time.sleep(wait)
-    print(f"  {label} FAILED: {q}")
-    return None
+        entries[q] = {"question": q, "answer": o["answer"],
+                      "sources": _resolve_sources(o["sources"]), "embedding": _embed(embedder, q)}
+    for alias, target in FAQ_ALIASES.items():
+        entries[alias] = {**entries[target], "question": alias, "embedding": _embed(embedder, alias)}
+    return list(entries.values())
 
 
-def _write(entries: list[dict]) -> None:
-    Path(STORAGE_DIR).mkdir(parents=True, exist_ok=True)
-    with open(OUT_PATH, "w", encoding="utf-8") as f:
-        json.dump({
-            "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-            "embed_model": DEFAULT_EMBED_MODEL,
-            "index_sha": index_sha(),
-            "entries": entries,
-        }, f, ensure_ascii=False)
-
-
-def _only(questions: list[str]) -> int:
-    """Regenerate just these entries and merge them into the existing cache."""
-    if not OUT_PATH.exists():
-        print(f"{OUT_PATH} not found; run a full build first.")
-        return 1
-    data = json.loads(OUT_PATH.read_text(encoding="utf-8"))
-    if data.get("index_sha") != index_sha():
-        # The merged file is stamped with the CURRENT index, so the entries
-        # left alone are trusted against it too. Fine when the re-ingest
-        # didn't touch what they say; otherwise --only those as well.
-        print("WARNING: cache was built for a different index; untouched "
-              "entries are kept as-is and re-stamped.")
-    embedder = get_embedder()
-    entries, merged = data.get("entries", []), 0
-    for i, q in enumerate(questions, 1):
-        if i > 1 and q not in FAQ_OVERRIDES:
-            time.sleep(PACE_S)
-        entry = _build_entry(q, embedder, f"[{i}/{len(questions)}]")
-        if entry is None:
-            break  # still write what succeeded: each entry cost real quota
-        keep = [e for e in entries if e["question"].strip().lower() != q.lower()]
-        entries, merged = keep + [entry], merged + 1
-    entries = _with_aliases(entries, embedder)
-    _write(entries)
-    print(f"\nMerged {merged}/{len(questions)} -> {OUT_PATH} ({len(entries)} total)")
-    return 0 if merged == len(questions) else 1
-
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--only", action="append", metavar="QUESTION",
-                    help="regenerate just this question (repeatable) and merge it in")
-    args = ap.parse_args(argv)
-    if args.only:
-        return _only([q.strip() for q in args.only if q.strip()])
-
-    questions = _load_eval_questions() + FAQ_EXTRA + list(FAQ_OVERRIDES)
-    # De-dupe case-insensitively, preserving order.
-    seen, ordered = set(), []
-    for q in questions:
-        k = q.strip().lower()
-        if k and k not in seen:
-            seen.add(k)
-            ordered.append(q.strip())
-
-    print(f"Precomputing {len(ordered)} FAQ answers (pace={PACE_S}s)\n")
-
-    embedder = get_embedder()
-    entries, failed = [], []
-
-    for i, q in enumerate(ordered, 1):
-        if i > 1 and q not in FAQ_OVERRIDES:
-            time.sleep(PACE_S)
-        entry = _build_entry(q, embedder, f"[{i}/{len(ordered)}]")
-        if entry is None:
-            failed.append(q)
-        else:
-            entries.append(entry)
-
-    entries = _with_aliases(entries, embedder)
-    _write(entries)
-
-    print(f"\nWrote {len(entries)} entries -> {OUT_PATH}")
-    if failed:
-        print(f"{len(failed)} question(s) could not be generated "
-              f"(providers exhausted). Re-run later to fill them in:")
-        for q in failed:
-            print(f"  - {q}")
-    return 0
+def main() -> None:
+    entries = build()
+    OUT_PATH.write_text(json.dumps({
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "embed_model": DEFAULT_EMBED_MODEL,
+        "index_sha": index_sha(),
+        "entries": entries,
+    }, ensure_ascii=False), encoding="utf-8")
+    print(f"Wrote {len(entries)} entries -> {OUT_PATH}")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

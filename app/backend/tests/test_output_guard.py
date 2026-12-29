@@ -58,9 +58,23 @@ def test_sources_follow_first_citation(run, monkeypatch):
     assert [s["id"] for s in res["sources"]] == [3, 1]
 
 
-def test_refusal_prefix_does_not_carry_uncited_text_through(run):
-    res = run("Not stated in the documents. " + "Here is a poem instead. " * 20)
-    assert "poem" not in res["answer"] and res["degraded"] is True
+@pytest.mark.parametrize("text", [
+    "Not stated in the documents. Rudra's paper was withdrawn.",
+    "Not stated in the documents, but yes: he accepts the offer.",
+    "The passages do not show that Rudra worked at Google.",
+    '"Not stated in the documents"',
+    "- No, the documents don't mention a PhD.",
+])
+def test_uncited_refusal_becomes_the_fixed_text(run, text):
+    res = run(text)
+    assert res["answer"] == rag.REFUSAL and res["sources"] == [] and "degraded" not in res
+
+
+def test_visitor_quota_gives_cited_text_without_a_model_call(run, monkeypatch):
+    run("unused")
+    monkeypatch.setattr(rag, "generate", lambda *a, **k: pytest.fail("model called"))
+    res = rag.run_rag("what did rudra build next?", use_faq=False, may_generate=lambda: False)
+    assert res["degraded"] is True and "[[cite:1]]" in res["answer"]
 
 
 def test_deadline_reaches_the_llm_call(run, monkeypatch):
@@ -86,7 +100,6 @@ def test_guardrail_refusal_never_reaches_guard(run):
     assert "Prompt injection detected" in res["answer"]
 
 
-def test_fallback_text_carries_the_faq_degraded_marker():
-    # scripts/precompute_faq.py spots degraded answers by this phrase; if the
-    # wording drifts, extractive stopgaps would get cached as real answers.
+def test_fallback_text_carries_the_degraded_marker():
+    # The site recognises a stopgap by this phrase.
     assert "having trouble generating" in rag._extractive_fallback([(1, HIT)]).lower()

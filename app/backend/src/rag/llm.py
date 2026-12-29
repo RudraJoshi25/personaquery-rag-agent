@@ -58,7 +58,7 @@ GROQ_TEMPERATURE = float(os.getenv("GROQ_TEMPERATURE", "0.2"))
 GROQ_REASONING_EFFORT = os.getenv("GROQ_REASONING_EFFORT", "low")
 
 # Qwen3 may emit a <think>...</think> block before the answer; never show it.
-_THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
+_THINK_RE = re.compile(r"<think>.*?(?:</think>|\Z)", re.DOTALL)
 # End of a complete cited sentence: its marker plus optional terminator.
 _CITED_END_RE = re.compile(MARKER_RE.pattern + r"[.!?]?", re.IGNORECASE)
 # "Rate limit reached ... on output tokens per minute (OTPM): Limit 1000, Used
@@ -166,7 +166,12 @@ def _post(payload: dict, timeout: float) -> str:
         raise LLMServerError(f"transport: {type(e).__name__}")
 
     if r.status_code == 200:
-        data = r.json()
+        try:
+            data = r.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):  # a gateway page with status 200
+            raise LLMServerError("bad_body")
         text = _extract_text(data)
         if not text:
             # Cut off at max_tokens with nothing usable: the model spent the
@@ -181,6 +186,11 @@ def _post(payload: dict, timeout: float) -> str:
         return text
 
     if r.status_code == 429:
+        # Refused, so it used none of the day's quota. Without this, one visitor
+        # asking 20 times a minute ended live answers for everyone in 40
+        # minutes (simulated: 725 of the 800 calls were refusals).
+        with _day_lock:
+            _day_calls = max(0, _day_calls - 1)
         body = (r.text or "").lower()
         # "Request too large": this request can never fit the per-minute cap,
         # so retrying only burns time. A config error, not load.
@@ -262,7 +272,8 @@ def answer(question: str, context: str, mode: str = "chat",
         return LLMResult(DEGRADED_MESSAGE, False, "circuit_open")
 
     payload = _build_payload(question, context, mode)
-    timeout = float(os.getenv("LLM_TIMEOUT", "30"))
+    # Under half of ANSWER_DEADLINE_S, so a call that hangs can be tried again.
+    timeout = float(os.getenv("LLM_TIMEOUT", "12"))
     calls = {"n": 0, "shrunk": 0}
 
     def _call() -> str:

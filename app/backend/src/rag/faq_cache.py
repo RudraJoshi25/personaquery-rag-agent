@@ -43,15 +43,24 @@ import numpy as np
 
 from src.core.config import RAG_STORAGE_DIR as STORAGE_DIR
 from src.core.logging import log_event
-from src.rag.questions import is_broad, is_two_part
+from src.rag.questions import (
+    asks_for_length,
+    is_broad,
+    is_negated,
+    is_pitch,
+    is_two_part,
+)
 
 FAQ_PATH = Path(STORAGE_DIR) / "faq_cache.json"
 CHUNKS_PATH = Path(STORAGE_DIR) / "chunks.jsonl"
 
 FAQ_ENABLED = os.getenv("FAQ_CACHE_ENABLED", "true").lower() in {"1", "true", "yes"}
 FAQ_MIN_SIMILARITY = float(os.getenv("FAQ_MIN_SIMILARITY", "0.86"))
-# The entry that answers any broad question no other entry matches.
+# The entries that answer a broad question no other entry matches.
 PROFILE_QUESTION = "Who is Rudra Joshi?"
+PITCH_QUESTION = "Why should we hire Rudra?"
+# This close, the visitor typed the saved question itself.
+SAME_QUESTION = 0.95
 
 _cache: dict[str, Any] | None = None
 _index_match: bool | None = None  # None until a cache file has been read
@@ -149,14 +158,17 @@ def lookup_faq(question: str, trace_id: str | None = None) -> dict[str, Any] | N
         sims = np.where(data["_broad"] == broad, sims, -1.0)
         best = int(np.argmax(sims))
         score = float(sims[best])
-        if broad and score < FAQ_MIN_SIMILARITY:
-            # However it is worded, it asks for the profile.
-            best = next((i for i, e in enumerate(data["entries"]) if e["question"] == PROFILE_QUESTION), best)
-            matched = data["entries"][best]["question"] == PROFILE_QUESTION
-        else:
-            # A one-topic answer to a two-part question drops half of it.
-            matched = score >= FAQ_MIN_SIMILARITY and not (
-                is_two_part(question) and " and " not in data["entries"][best]["question"])
+        # A saved answer covers one topic, as asked: not half of a two-part
+        # question, another length, or (however close) its opposite.
+        needs_model = is_two_part(question) or asks_for_length(question) or is_negated(question)
+        matched = score >= FAQ_MIN_SIMILARITY and (
+            not needs_model or (score >= SAME_QUESTION and not is_negated(question)))
+        if broad and not matched and not needs_model:
+            # However it is worded, it asks for the profile or for the pitch.
+            wanted = PITCH_QUESTION if is_pitch(question) else PROFILE_QUESTION
+            i = next((i for i, e in enumerate(data["entries"]) if e["question"] == wanted), None)
+            if i is not None:
+                best, score, matched = i, float(sims[i]), True
 
         if not matched:
             # Evidence for choosing FAQ_ALIASES. Never the visitor's words:

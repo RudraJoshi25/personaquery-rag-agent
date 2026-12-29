@@ -23,7 +23,7 @@ def client(monkeypatch):
     # Fast, deterministic /chat: no model load, no LLM call.
     monkeypatch.setattr(
         routes_chat, "run_rag",
-        lambda q, top_k=8, mode="chat": {"answer": "stub [[cite:1]]", "sources": [], "trace_id": "t"},
+        lambda q, **k: {"answer": "stub [[cite:1]]", "sources": [], "trace_id": "t"},
     )
     # Generous fresh limiter so validation tests don't trip rate limiting.
     rate_limit._limiter = rate_limit.InProcessRateLimiter(limit=1000, window_s=60)
@@ -35,6 +35,28 @@ def test_valid_request_ok(client):
     r = client.post("/chat", json={"question": "What is my email?"})
     assert r.status_code == 200
     assert "answer" in r.json()
+
+
+def test_large_body_refused_before_it_is_read(client):
+    sent = []
+
+    def chunks():  # no Content-Length
+        for _ in range(100):
+            sent.append(1)
+            yield b"x" * 4096
+
+    assert client.post("/chat", content=chunks()).status_code == 413
+    r = client.post("/chat", json={"question": "x" * 20_000}, headers={"Origin": "http://localhost:3000"})
+    assert r.status_code == 413 and "access-control-allow-origin" in r.headers
+
+
+def test_one_visitor_cannot_spend_everyones_model_quota(client, monkeypatch):
+    monkeypatch.setattr(routes_chat, "answer_quota", rate_limit.InProcessRateLimiter(limit=2, window_s=60))
+    allowed = []
+    monkeypatch.setattr(routes_chat, "run_rag", lambda q, may_generate, **k: allowed.append(may_generate()) or {})
+    for _ in range(3):
+        client.post("/chat", json={"question": "hi"})
+    assert allowed == [True, True, False]
 
 
 def test_empty_question_rejected(client):
@@ -62,7 +84,7 @@ def test_wrong_type_rejected(client):
 def test_rate_limiting_throttles(monkeypatch):
     monkeypatch.setattr(
         routes_chat, "run_rag",
-        lambda q, top_k=8, mode="chat": {"answer": "ok", "sources": [], "trace_id": "t"},
+        lambda q, **k: {"answer": "ok", "sources": [], "trace_id": "t"},
     )
     rate_limit._limiter = rate_limit.InProcessRateLimiter(limit=3, window_s=60)
     with TestClient(app, raise_server_exceptions=False) as c:
@@ -74,7 +96,7 @@ def test_rate_limiting_throttles(monkeypatch):
 def test_rate_limit_response_clean(monkeypatch):
     monkeypatch.setattr(
         routes_chat, "run_rag",
-        lambda q, top_k=8, mode="chat": {"answer": "ok", "sources": [], "trace_id": "t"},
+        lambda q, **k: {"answer": "ok", "sources": [], "trace_id": "t"},
     )
     rate_limit._limiter = rate_limit.InProcessRateLimiter(limit=1, window_s=60)
     with TestClient(app, raise_server_exceptions=False) as c:
@@ -113,7 +135,7 @@ def test_spoofed_forwarded_for_cannot_dodge_limit(monkeypatch):
     monkeypatch.setattr(rate_limit, "TRUSTED_PROXY_HOPS", 0)
     monkeypatch.setattr(
         routes_chat, "run_rag",
-        lambda q, top_k=8, mode="chat": {"answer": "ok", "sources": [], "trace_id": "t"},
+        lambda q, **k: {"answer": "ok", "sources": [], "trace_id": "t"},
     )
     rate_limit._limiter = rate_limit.InProcessRateLimiter(limit=1, window_s=60)
     with TestClient(app, raise_server_exceptions=False) as c:

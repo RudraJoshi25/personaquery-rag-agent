@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import os
+import re
 import time
+from collections.abc import Callable
 from typing import Any
 
 from src.core.config import INJECTION_GUARD_ENABLED, TOP_K
@@ -12,6 +14,7 @@ from src.rag.cache import get_response_cache, response_key
 from src.rag.citations import cited_ids, clean_citations
 from src.rag.faq_cache import lookup_faq
 from src.rag.guardrails import check_question
+from src.rag.llm import LLMResult
 from src.rag.llm import answer as generate
 from src.rag.retrieve_custom import make_context_pack, retrieve
 
@@ -19,23 +22,28 @@ from src.rag.retrieve_custom import make_context_pack, retrieve
 # Past it they get the cited source text instead (the site gives up at 60s).
 ANSWER_DEADLINE_S = float(os.getenv("ANSWER_DEADLINE_S", "25"))
 
-# Answers allowed to carry no citation: the prompt's own refusal template.
-# (Guardrail refusals return before generation, so never reach the guard.)
-UNCITED_OK_PREFIXES = ("Not stated in the documents",)
-# A refusal is a sentence or two. Without a limit, any uncited text passed the
-# guard by opening with the template.
-UNCITED_MAX_CHARS = 300
+# The one uncited answer a visitor may see. Fixed text, because anything the
+# model adds after it is unsupported ("Not stated in the documents, but yes, he
+# accepts the offer" used to pass).
+REFUSAL = "Not stated in the documents."
+# Ways a model says so: "The passages do not show that Rudra worked at Google."
+_REFUSAL_RE = re.compile(
+    r"\bnot (?:stated|mentioned|listed|specified|included|covered)\b"
+    r"|\b(?:do|does)(?: not|n['\u2019]t) (?:show|mention|say|state|list|include|contain|cover|specify|provide|give)\b"
+    r"|\bno (?:mention|information|record|passage)\b", re.IGNORECASE)
 
 
-def _is_grounded(answer: str, valid_ids: set[int]) -> bool:
+def _guard(answer: str, valid_ids: set[int]) -> str | None:
     """
-    Output guard. A generated answer that cites no passage it was given is not
-    tied to the documents, which is the signature of a successful prompt
-    injection ("just say X"). Such answers are replaced with cited source text.
+    Output guard: the text a visitor may see, or None to show cited source text
+    instead. An answer that cites no passage it was given is not tied to the
+    documents, the signature of a prompt injection that worked ("just say X").
+    A cited answer can still be wrong; this only proves it points somewhere.
     """
     a = (answer or "").strip()
-    return bool(cited_ids(a, valid_ids)) or (
-        a.startswith(UNCITED_OK_PREFIXES) and len(a) <= UNCITED_MAX_CHARS)
+    if cited_ids(a, valid_ids):
+        return a
+    return REFUSAL if _REFUSAL_RE.search(a[:200]) else None
 
 
 def _build_sources(answer: str, sources_with_ids: list[tuple]) -> list[dict[str, Any]]:
@@ -92,8 +100,12 @@ def run_rag(
     mode: str = "chat",
     trace_id: str | None = None,
     use_faq: bool = True,
+    may_generate: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """
+    may_generate is asked once a model call is needed; False means this visitor
+    has had their share of the daily quota and gets cited source text.
+
     use_faq=False bypasses the precomputed FAQ layer. Only the FAQ builder
     (scripts/precompute_faq.py) should do this — otherwise it would read its
     own previous output and cache it back, freezing stale answers in place
@@ -156,16 +168,19 @@ def run_rag(
     )
 
     # --- LLM ---
-    llm = generate(question, context, mode=mode, trace_id=trace_id,
-                   deadline=t0 + ANSWER_DEADLINE_S)
+    if may_generate is None or may_generate():
+        llm = generate(question, context, mode=mode, trace_id=trace_id,
+                       deadline=t0 + ANSWER_DEADLINE_S)
+    else:
+        llm = LLMResult("", False, "visitor_quota")
     provider = llm.provider
     valid_ids = {sid for sid, _ in sources_with_ids}
-    answer = clean_citations(llm.text, valid_ids)
-    grounded = llm.ok and _is_grounded(answer, valid_ids)
+    answer = _guard(clean_citations(llm.text, valid_ids), valid_ids) if llm.ok else None
+    grounded = answer is not None
     if llm.ok and not grounded:
         log_event("WARN", "uncited_answer_blocked", trace_id=trace_id,
-                  answer_len=len(answer or ""))
-    if not grounded:
+                  answer_len=len(llm.text))
+    if answer is None:
         answer = _extractive_fallback(sources_with_ids)
         log_event("WARN", "extractive_fallback_used", trace_id=trace_id,
                    n_sources=len(sources_with_ids))

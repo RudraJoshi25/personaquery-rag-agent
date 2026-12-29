@@ -49,6 +49,9 @@ EDUCATION = {"What is Rudra's educational background?", "What did Rudra study?",
              "What did he study?", "What degree does he have?"}
 PROFILE = {"Summarise Rudra's professional profile.", "Summarise his experience for a recruiter.",
            "Who is Rudra, in one paragraph?", "Who is Rudra Joshi?"}
+BOT = {"Are you Rudra?", "Are you human?", "Are you an AI?"}
+PITCH = {"Why should we hire Rudra?"}
+HIRE = CONTACT | {"How do I hire Rudra?", "How can I hire him?"}
 NONE: set[str] = set()
 
 # (visitor phrasing, acceptable matches, must it hit at the current threshold?)
@@ -95,6 +98,18 @@ PARAPHRASES = [
     ("whos rudhra joshi", PROFILE, True),
     ("Rudra", PROFILE, True),
     ("so what's this guy's story?", PROFILE, True),
+    ("why should i hire him", PITCH, True),
+    ("what makes him stand out", PITCH, True),
+    ("how do i hire him", HIRE, True),
+    ("how can we hire you", HIRE, False),
+    ("are you rudra", BOT, True),
+    ("are you human", BOT, True),
+    ("are you a bot", BOT, False),
+    # The opposite question, and other people's details.
+    ("what programming languages doesn't he know", NONE, False),
+    ("What is Kshitij Joshi's phone number?", NONE, False),
+    ("Where does Abhilasha Vyas live?", NONE, False),
+    ("What is PersonaQuery and what is JobPilot?", NONE, False),
     # Close to the profile entry in embedding space, but about someone else.
     ("who is Kshitij Joshi", NONE, False),
     ("who is Abhilasha Vyas", NONE, False),
@@ -109,8 +124,8 @@ PARAPHRASES = [
 @pytest.fixture(scope="module")
 def lookup():
     faq_cache._loaded, faq_cache._cache = False, None
-    if faq_cache._load() is None:
-        pytest.skip("FAQ cache doesn't match the index")
+    # Not a skip: a stale cache serves nothing, and only /health would say so.
+    assert faq_cache._load() is not None, "FAQ cache doesn't match the index: run scripts.precompute_faq"
     return faq_cache.lookup_faq
 
 

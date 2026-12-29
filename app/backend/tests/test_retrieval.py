@@ -72,7 +72,8 @@ def test_identity_query_surfaces_resume():
     assert "Rudra_CV.pdf" in files, f"resume absent from top-k: {files}"
 
 
-PROFILE_WORDINGS = ["who is rudra joshi", "whos rudhra joshi", "Rudra", "who is he?", "who is RJ", "tell me about him",
+PROFILE_WORDINGS = ["who is rudra joshi", "whos rudhra joshi", "Rudra", "who is he?", "who is RJ", "tell me about him", "who is rudr joshi",
+                    "tell me abt him", "tldr on rudra", "what does he do for a living", "what makes him stand out",
                     "so what's this guy's story?", "what does he do", "why should we hire Rudra?", "is he any good"]
 
 
@@ -84,13 +85,16 @@ def test_broad_questions(q):
 @pytest.mark.parametrize("q", [
     "who is Kshitij Joshi", "where is he", "where is Rudra based?", "what does he know", "how old is he",
     "what is personaquery", "what did he study", "is he married?", "when can he start", "can I call him",
-    "what is Rudra's email?", "why did he leave his last job"])
+    "what is Rudra's email?", "why did he leave his last job",
+    "What did he do in 2022?", "How do I hire him?", "how can i hire rudra", "are you human", "are you rudra",
+    "is this rudra", "who is she", "what is he good at", "is he living with someone", "???", "2024?"])
 def test_questions_with_a_topic_are_not_broad(q):
     assert not is_broad(q)
 
 
 def test_two_part_questions():
     assert is_two_part("What did he study, and what has he built since?")
+    assert is_two_part("his email & visa status please")
     assert not is_two_part("What is Rudra's email?")
 
 
@@ -108,11 +112,6 @@ def test_profile_question_finds_the_passages_that_describe_him(q):
     assert has("linkedin-profile.md", "About Rudra Joshi"), got
     assert any(f == "awards-and-certifications.md" for f, _ in got), got
     assert not any("Quiz" in s for _, s in got), got
-
-
-def test_weak_passages_are_dropped_but_never_all():
-    hits = _retrieve_or_skip("What is the patent application number?")
-    assert 4 <= len(hits) <= 8
 
 
 def test_retrieval_finds_patent_number():

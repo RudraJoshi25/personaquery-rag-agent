@@ -123,7 +123,7 @@ class CircuitBreaker:
                     self.state = "half_open"
                     return True
                 return False
-            return True  # closed or half_open (single trial)
+            return True  # closed, or half_open: callers get through until one fails
 
     def record_success(self) -> None:
         with self._lock:

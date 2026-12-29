@@ -25,6 +25,7 @@ from src.core.config import (
     RATE_LIMIT_WINDOW_S,
     TRUST_PROXY,
     TRUSTED_PROXY_HOPS,
+    VISITOR_DAILY_ANSWERS,
 )
 from src.core.logging import log_event
 from src.rag.cache import TTLCache
@@ -65,6 +66,8 @@ class InProcessRateLimiter:
 
 
 _limiter: InProcessRateLimiter | None = None
+# One visitor's share of the model quota, spent only when a model call is due.
+answer_quota = InProcessRateLimiter(VISITOR_DAILY_ANSWERS, 24 * 3600)
 
 
 def get_limiter() -> InProcessRateLimiter:

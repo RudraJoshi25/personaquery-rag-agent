@@ -5,8 +5,7 @@ Retrieval pipeline.
       -> about the person in general?  yes -> one passage per facet of a profile
                                        no  -> hybrid search: dense + BM25, fused
       -> late-interaction (ColBERT) rerank                        (rerank.py)
-      -> drop the tail that scores far below the best passage
-      -> at most top_k
+      -> the best top_k
 
 WHY BROAD QUESTIONS TAKE ANOTHER ROUTE
 --------------------------------------
@@ -21,7 +20,8 @@ the parts of one and taking the best passage for each.
 On the visitor set's identity questions this took evidence coverage from 44%
 to 100%. Tried on the same questions and dropped, because ranking got no
 better: removing the name from the query, adding dense or BM25 scores to
-ColBERT's, splitting two-part questions, LLM paraphrases of the question.
+ColBERT's, splitting two-part questions, LLM paraphrases of the question, and
+dropping passages far below the best (fewer to read, but it lost evidence).
 """
 from __future__ import annotations
 
@@ -158,28 +158,6 @@ def _candidates(store: HybridStore, query: str, cand_k: int, trace_id: str | Non
 # Up to this many passages, ColBERT scores them all (about 1 ms each).
 RERANK_ALL_MAX = 128
 
-# How far down from the best passage to the middle of the pack a passage may
-# fall before it is dropped, and how many are always kept.
-TAIL_CUT = float(os.getenv("RAG_TAIL_CUT", "0.4"))
-MIN_KEEP = 4
-
-
-def _drop_tail(ranked: list[dict[str, Any]], top_k: int) -> list[dict[str, Any]]:
-    """
-    Keep a passage only while it scores clearly above the typical one.
-
-    Padding every question out to top_k hands the model passages that have
-    nothing to do with it, costs input tokens and invites stray citations. The
-    floor is relative (between the median and the best score) because MaxSim
-    grows with the length of the question.
-    """
-    scores = [h["colbert_score"] for h in ranked if "colbert_score" in h]
-    if TAIL_CUT <= 0 or len(scores) != len(ranked) or len(ranked) <= 2 * top_k:
-        return ranked[:top_k]
-    median = scores[len(scores) // 2]
-    floor = median + TAIL_CUT * (scores[0] - median)
-    return [h for i, h in enumerate(ranked[:top_k]) if i < MIN_KEEP or h["colbert_score"] >= floor]
-
 
 def _search(store: HybridStore, query: str, top_k: int, trace_id: str | None) -> list[dict[str, Any]]:
     # The reranker can only reorder what search handed it. While the index is
@@ -187,25 +165,30 @@ def _search(store: HybridStore, query: str, top_k: int, trace_id: str | None) ->
     # that, search narrows the pool and has to earn its keep.
     n = len(store.chunks)
     cand_k = n if n <= RERANK_ALL_MAX else max(top_k * 4, 16)
-    pool = _candidates(store, query, cand_k, trace_id)[: cand_k * 2]
-    return _drop_tail(rerank_hits(query, pool, len(pool), trace_id=trace_id), top_k)
+    pool = _candidates(store, query, cand_k, trace_id)
+    return rerank_hits(query, pool, top_k, trace_id=trace_id)
 
 
 # The facets never change and neither does a loaded index, so the profile is
 # searched once per index and reused.
-_profile: tuple[int, list[dict[str, Any]]] | None = None
+_profile: tuple[HybridStore, list[dict[str, Any]]] | None = None
 
 
 def _profile_hits(store: HybridStore, trace_id: str | None) -> list[dict[str, Any]]:
     global _profile
-    if _profile is None or _profile[0] != id(store):
+    if _profile is None or _profile[0] is not store:
         hits: dict[int, dict[str, Any]] = {}
         for facet in PROFILE_FACETS:
-            for h in _search(store, facet, MIN_KEEP, trace_id):
+            for h in _search(store, facet, 4, trace_id):
                 if h["metadata"]["doc_id"] not in hits:
                     hits[h["metadata"]["doc_id"]] = h
                     break
-        _profile = (id(store), list(hits.values()))
+        found = list(hits.values())
+        # Without a ColBERT score the reranker failed: good enough for this
+        # answer, not for every one after it.
+        if any("colbert_score" not in h for h in found):
+            return found
+        _profile = (store, found)
     return _profile[1]
 
 

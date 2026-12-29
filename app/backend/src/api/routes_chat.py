@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, field_validator
 
-from src.api.rate_limit import rate_limit_dep
+from src.api.rate_limit import answer_quota, rate_limit_dep
 from src.core.config import MAX_QUESTION_CHARS
 from src.rag.rag import run_rag
 
@@ -28,4 +28,5 @@ class ChatRequest(BaseModel):
 
 @router.post("/chat")
 def chat(req: ChatRequest, client: str = Depends(rate_limit_dep)):
-    return run_rag(req.question, top_k=8, mode="chat")
+    return run_rag(req.question, top_k=8, mode="chat",
+                   may_generate=lambda: answer_quota.check(client)[0])

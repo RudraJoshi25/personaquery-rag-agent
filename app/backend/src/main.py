@@ -10,9 +10,15 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from src.api.body_limit import BodyLimit
 from src.api.health import health
 from src.api.routes_chat import router as chat_router
-from src.core.config import API_DOCS_ENABLED, RAG_STORAGE_DIR, RAG_VECTOR_ENABLED
+from src.core.config import (
+    API_DOCS_ENABLED,
+    MAX_BODY_BYTES,
+    RAG_STORAGE_DIR,
+    RAG_VECTOR_ENABLED,
+)
 from src.core.logging import log_event, new_trace_id
 
 
@@ -57,6 +63,7 @@ async def lifespan(_app: FastAPI):
 
 # The interactive docs are for development; the site needs only /chat.
 app = FastAPI(lifespan=lifespan, openapi_url="/openapi.json" if API_DOCS_ENABLED else None)
+app.add_middleware(BodyLimit, max_bytes=MAX_BODY_BYTES)
 
 
 # A middleware, not an exception handler: Starlette runs the handler for
