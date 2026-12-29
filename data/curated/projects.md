@@ -216,9 +216,9 @@ a processing pipeline extracts features and decodes intended movement from
 that signal, and the decoded command drives the wheelchair's motor
 controller. The system follows the general BCI pattern: sense, decode, act.
 
-**Recognition:** the paper won Best Paper at AIST 2022 and is on IEEE Xplore.
-Rudra is a co-author; the research was done during the B.Tech at GSFC
-University.
+**Published research:** Rudra co-authored the paper, which won Best Paper at
+AIST 2022 and is on IEEE Xplore. The research was done during the B.Tech at
+GSFC University.
 
 <!--
   Venue, organiser, author list and link live in awards-and-certifications.md.
