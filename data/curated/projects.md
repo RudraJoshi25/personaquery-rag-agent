@@ -1,74 +1,137 @@
-# Projects
+# Rudra's projects at a glance
 
 <!--
   Written from the actual repositories, not from memory or marketing copy.
-  Where the LinkedIn profile and the code disagree, the CODE is treated as
-  the source of truth and the discrepancy is flagged for Rudra.
+  Where the LinkedIn profile, the CV and the code disagree, the code is the
+  source of truth; where the code was not available, the text says which
+  document it follows. This overview replaces the "see projects.md" stub that
+  used to sit in linkedin-profile.md.
 -->
+
+Rudra has six main projects and a portfolio site.
+
+- **PersonaQuery:** a retrieval-augmented assistant that answers questions
+  about him, with citations. Live on his portfolio site.
+- **LLMRouter:** a gateway that sends each prompt to a cheap or a strong
+  language model. An MVP, not load-tested.
+- **Cognitive-Chair:** a wheelchair steered by brain and eye signals. Published
+  research, Best Paper at AIST 2022.
+- **JobPilot:** agents that prepare job applications. A prototype.
+- **HealthEcho:** a full-stack symptom chat app.
+- **Deep Reinforcement Learning study:** DDPG, TD3, SAC and PPO compared on
+  continuous control.
+- **Personal portfolio site:** https://rudrajoshi.dev, built with React,
+  TypeScript and three.js.
 
 ## PersonaQuery — grounded RAG over personal documents
 
-**What it is:** A retrieval-augmented generation assistant that answers
-questions about Rudra strictly from his own documents — resume, research
-paper, patent, transcripts and project docs — with inline citations and
-prompt-injection guardrails. It powers the "Ask AI" assistant embedded in the
-portfolio site.
+**What it is:** A retrieval-augmented generation assistant that Rudra built and
+deployed. It answers questions about him from his CV and from curated notes on
+his education, awards, LinkedIn profile and projects, with inline citations. It
+powers the "Ask my AI" section of https://rudrajoshi.dev.
 
-**Repository layout:** FastAPI backend (`app/backend`) on Google Cloud Run,
-and a separate Next.js frontend (`app/frontend-next`). The portfolio at
-https://rudrajoshi.dev is a React site that calls the backend.
+**Architecture:** a Python FastAPI backend (`app/backend`) runs on Google Cloud
+Run, and the portfolio, a React site, calls it. The repository also holds a
+separate Next.js frontend (`app/frontend-next`).
 
-**Retrieval pipeline:**
-- Dense embeddings: `BAAI/bge-small-en-v1.5` via FastEmbed (ONNX Runtime),
-  384-dimensional, cosine similarity; ColBERT late-interaction reranking (answerai-colbert-small-v1)
-- Sparse keyword search: BM25 (Okapi, via `rank-bm25`)
-- Fusion: Reciprocal Rank Fusion, k=60 — chosen because it needs no score
-  calibration between BM25 and cosine, which are not on comparable scales
-- Section-aware chunking with per-document-type profiles: resumes and
-  transcripts chunk finely at 90–110 words with atomic bullet grouping,
-  papers use 220-word windows
-- Vector store: NumPy matrix plus JSONL chunks. No external vector database.
+<!-- LEAD: finalise. The model and the earlier-providers sentence may change.
+     Query expansion on GPT-OSS-20B is left out on purpose: it may be removed. -->
+**Generation:** Qwen3.8-27B on the Groq free tier, at temperature 0.2. Earlier
+versions ran a multi-provider failover chain, then Anthropic Claude, then
+Hugging Face Llama-3.3-70B.
 
-**Generation:** Qwen3.8-27B on the Groq free tier (OpenAI-compatible API) at
-temperature 0.2; internal query expansion runs on GPT-OSS-20B, also on Groq. Earlier versions ran a multi-provider
-failover chain, then Anthropic Claude, then Hugging Face Llama-3.3-70B; the
-pipeline is provider-neutral, so each switch was a single-module change.
-Answers must cite their sources with inline `[[cite:N]]` markers, and a
-cite-only-if-used rule strips sources the model did not actually rely on.
+**Grounding:** only the passages an answer cites are returned as its sources. A
+generated answer with no citation is blocked and replaced with cited text from
+the documents.
 
-**Engineering practices:** prompt-injection guardrails, per-IP rate limiting,
-a response cache, retry-with-backoff resilience around the LLM call,
-structured JSON logging with trace IDs, latency instrumentation, a golden-set
-evaluation harness, and a CI pipeline that runs ruff, the full pytest suite
-and the eval gate on every push.
+**Repository:** https://github.com/RudraJoshi25/personaquery-rag-agent
 
-**Evaluation:** an 18-item golden set measuring retrieval hit-rate and
-recall@k, answer keyword match, and citation compliance. The CI gate fails the
-build if retrieval hit-rate@8 drops below 0.90.
+## PersonaQuery retrieval pipeline
+
+<!-- LEAD: finalise. Expect the reranking, fusion and chunk-size lines to
+     change if the retrieval code does. -->
+- **Search by meaning:** `BAAI/bge-small-en-v1.5` dense embeddings through
+  FastEmbed (ONNX Runtime), 384-dimensional, compared by cosine similarity
+- **Search by keyword:** BM25 (Okapi, via `rank-bm25`)
+- **Fusion:** Reciprocal Rank Fusion, k=60, which combines ranks, so BM25 and
+  cosine scores need no calibration
+- **Reranking:** ColBERT late interaction (`answerai-colbert-small-v1`)
+- **Chunking:** by section, with a size per document type: up to 90 words for
+  the CV, 140 for LinkedIn and 160 for project notes
+- **Storage:** a NumPy matrix plus JSONL chunks, with no external vector
+  database
+
+The retrieval, fusion, chunking and context packing are custom code, not a RAG
+framework.
+
+## PersonaQuery engineering and evaluation
+
+**Engineering practices:** prompt-injection guardrails, per-IP rate limiting, a
+response cache, precomputed answers for common questions, retry with backoff and
+a circuit breaker around the LLM call, structured JSON logging with trace IDs,
+and latency logging.
+
+<!-- LEAD: finalise. The set size and the gate will change with the new
+     evaluation set. No score is stated here so that it cannot go stale. -->
+**Evaluation:** an 18-item golden set measures retrieval hit-rate and recall@k,
+answer keyword match and citation compliance. On every push, CI runs ruff, the
+full pytest suite and a retrieval gate that fails the build if hit-rate@8 drops
+below 0.90.
+
+<!-- LEAD: the cap on passages per source may be moved or removed. -->
+**A bug that shaped it:** one research paper once filled 69 of the 84 passages,
+so questions about Rudra brought back the paper and its co-authors' details. The
+fix was a chunk size for each document type and a cap on how many passages one
+source can supply.
 
 <!--
-  DISCREPANCY — Rudra, please read.
-
-  Your LinkedIn summary describes PersonaQuery as "a RAG service using
-  LangChain + LlamaIndex + Llama-3.3-70B". The repository uses NEITHER
-  LangChain NOR LlamaIndex (it uses Qwen3.8-27B, via Groq). requirements.txt is: fastapi, uvicorn, python-dotenv,
-  requests, rank-bm25, fastembed, numpy, pypdf.
-  The retrieval, fusion, chunking and context packing are all hand-written.
-
-  This matters twice over. First, a recruiter asking the bot "does Rudra use
-  LangChain?" would get contradictory answers depending on which document
-  wins retrieval. Second, hand-rolling hybrid retrieval and RRF is a STRONGER
-  claim than wiring up LangChain — the profile is underselling the work while
-  also being inaccurate.
-
-  Recommend updating the LinkedIn summary. Until then I have not indexed the
-  LangChain/LlamaIndex claim as fact.
+  Resolved against the code: an August 2026 LinkedIn summary named LangChain,
+  LlamaIndex and Llama-3.3-70B. requirements.in lists neither framework and the
+  model is Qwen3.8-27B through Groq, so that claim is not indexed.
 -->
+
+## LLMRouter — LLM gateway that picks the model
+
+**What it is:** Rudra's OpenAI-compatible gateway, which sends each prompt to a
+cheap or a strong model depending on how hard it is.
+
+**Architecture:** a Go gateway serves `POST /v1/chat/completions` and asks a
+separate Python (FastAPI) service to judge each prompt. Redis holds an
+exact-match cache, and Prometheus and Grafana cover metrics.
+
+**Routing decision:** the Python service scores a prompt from 0 to 1 with regex
+and length heuristics. From 0.5 up it goes to the strong tier (`gpt-oss-120b`),
+otherwise to the cheap one (`gpt-oss-20b`). If the scorer is down or too slow,
+the cheap tier is used.
+
+**Failover:** the gateway walks a ranked list of models, with a circuit breaker
+and a rate limiter per provider. It reads the first line of a stream before
+committing to it, so it can still switch provider. If the strong tier is down,
+the cheap one answers and the response is marked as degraded.
+
+## LLMRouter status, tests and known limits
+
+**Status:** LLMRouter is an MVP. It has not been load-tested or run against real
+providers, so no cost saving or latency has been measured.
+
+**Tests:** 53 test functions, 44 in Go and 9 in Python. They cover fallback,
+the circuit breaker, load shedding, a dead cache, a dead router and clients that
+disconnect mid-stream. CI also runs `go vet` and `staticcheck`.
+
+**Known weakness:** the scorer matches keywords, so it can be fooled. It rates
+"Is P equal to NP?" as easy, with a score of 0. The gateway also has no
+authentication yet.
+
+**Authorship:** Claude wrote the first version in November 2026 at Rudra's
+direction. Rudra directs, runs, measures and reviews the work.
+
+**Repository:** https://github.com/RudraJoshi25/LLMRouter
 
 ## HealthEcho — symptom analysis chatbot
 
-**What it is:** A web app where users describe symptoms in plain text and
-receive brief health advice generated by a hosted LLM.
+**What it is:** A web app by Rudra where people describe symptoms in plain text
+and receive brief health advice generated by a hosted LLM. It gives general
+information and is no substitute for a doctor.
 
 **Architecture:** Next.js 15 frontend (React, TypeScript, Tailwind CSS) posting
 to an Express.js backend, which calls Together AI's
@@ -83,61 +146,46 @@ typewriter animation.
 **Deployment:** live at https://healthecho.vercel.app/.
 
 <!--
-  DISCREPANCY — Rudra, please read.
-
-  Your LinkedIn summary describes HealthEcho as "an anomaly detection +
-  inference pipeline with scikit-learn, FastAPI, Docker, and CI/CD.
-  End-to-end from raw data to deployed endpoint."
-
-  The repository is a symptom-advice chatbot: Express.js (not FastAPI),
-  Together AI Mixtral (not scikit-learn), and its own README states
-  "Deployment: Local dev only (no Docker, no CI/CD)."
-
-  This is the larger of the two conflicts and the riskier one — it describes
-  a different system than the one that exists. If a recruiter asks the bot
-  about HealthEcho's ML pipeline, grounded retrieval will surface the real
-  README and contradict your profile.
-
-  Either update LinkedIn to describe the chatbot accurately, or build the
-  anomaly-detection version and let the claim become true. I have indexed the
-  README's description, not the profile's.
+  Resolved against the code: an August 2026 LinkedIn summary described
+  HealthEcho as an anomaly-detection pipeline with scikit-learn and FastAPI.
+  The repository is the Express.js and Mixtral chatbot described above.
 -->
 
 ## JobPilot / job-agent — multi-agent job application pipeline
 
-**What it is:** A five-layer multi-agent system that automates the job
-application pipeline, from sourcing listings to tailoring documents and
-applying.
+**What it is:** Rudra's multi-agent system that automates the job application
+pipeline, from sourcing listings to tailoring documents and filling in forms.
 
-**Architecture (from ARCHITECTURE.md):**
-- **Layer 1 — agents:** source, normalizer, match, resume, cover letter, QA,
+**Architecture, as set out in its ARCHITECTURE.md:**
+- **Layer 1, agents:** source, normalizer, match, resume, cover letter, QA,
   apply
-- **Layer 2 — guardrails engine** (`core/guardrails.py`): wraps every agent
-  call. Input checks are schema validation, PII detection (passwords/tokens
-  in prompts), token-budget warnings above 8000 tokens, and a rate limiter
-  enforcing 5 seconds between API calls. Output checks are a hallucination
-  detector for fabricated companies/dates/skills, output schema validation,
-  a quality floor on minimum word count, and a cost tracker logging tokens
-  and running spend.
-- **Layer 3 — skill hooks** (`core/skill_hooks.py`)
-- **Layer 4 — dynamic orchestration** (`agents/master_agent.py`): priority
+- **Layer 2, guardrails engine** (`core/guardrails.py`): designed to wrap every
+  agent call. Input checks: schema validation, PII detection, token-budget
+  warnings above 8000 tokens and a rate limiter. Output checks: a detector for
+  fabricated companies, dates and skills, schema validation, a minimum word
+  count and a cost tracker
+- **Layer 3, skill hooks** (`core/skill_hooks.py`)
+- **Layer 4, dynamic orchestration** (`agents/master_agent.py`): priority
   queue, routing, retry logic, skill integration
-- **Layer 5 — strategic agent** (`agents/strategic_agent.py`): weekly
+- **Layer 5, strategic agent** (`agents/strategic_agent.py`): weekly
   performance analysis and recommendations
 
-**Model routing:** writing agents (resume tailoring in LaTeX, cover letter
-generation via a critic-actor loop, strategic role targeting) run on Claude
-Opus; routing and utility agents (orchestration, JD scoring) run on Claude
-Haiku. Model selection is deliberate and rate-limit aware.
+## JobPilot models, stack and status
+
+**Model routing:** JobPilot's writing agents (resume tailoring in LaTeX, cover
+letters through a critic-actor loop, strategic role targeting) run on Claude
+Opus. Its routing and utility agents (orchestration, JD scoring) run on Claude
+Haiku.
 
 **Stack:** Python, Anthropic SDK, Playwright for browser automation, Pydantic
 for schemas, Tenacity for retries, python-docx, PyYAML.
 
-**Repository:** https://github.com/RudraJoshi25/JobPilot
+**Status:** Rudra's portfolio site calls JobPilot a prototype with no measured
+results yet, and says the agents fill in the form and a person presses submit.
 
 ## Deep Reinforcement Learning — algorithm benchmarking study
 
-**What it is:** A comparative analysis of deep RL algorithms in continuous
+**What it is:** Rudra's comparative analysis of deep RL algorithms in continuous
 action spaces — DDPG, TD3, SAC and PPO — structured as a set of research
 questions.
 
@@ -160,50 +208,42 @@ https://github.com/RudraJoshi25/Deep-Reinforcement-Learning
 **What it is:** An AI-based brain-sensing wheelchair for paraplegic and
 quadriplegic users, controlled through EEG and EOG signals (via a
 brain-computer interface) instead of the joystick a conventional electric
-wheelchair requires — aimed at users who cannot operate a joystick at all,
-not just at reducing joystick precision requirements.
+wheelchair requires. It is aimed at users who cannot operate a joystick at all.
 
 **How it works, at a high level:** electrodes pick up brainwave activity
 (the paper works with the standard Gamma/Beta/Alpha/Theta/Delta EEG bands),
 a processing pipeline extracts features and decodes intended movement from
 that signal, and the decoded command drives the wheelchair's motor
-controller. The system architecture follows the general BCI pattern —
-sense, decode, act — applied specifically to wheelchair navigation.
+controller. The system follows the general BCI pattern: sense, decode, act.
 
-**Recognition:** Best Paper Award at the 4th International Conference on
-Artificial Intelligence and Speech Technology (AIST-2022), organised by the
-Centre of Excellence – Artificial Intelligence.
-
-**Publication:** IEEE Xplore —
-https://ieeexplore.ieee.org/document/10065338
-
-**Co-authors:** Kshitij Joshi, Abhilasha Vyas, Smit Joshi and others, with
-Rudra Joshi as a co-author. Carried out during the B.Tech at GSFC University.
+**Recognition:** the paper won Best Paper at AIST 2022 and is on IEEE Xplore.
+Rudra is a co-author; the research was done during the B.Tech at GSFC
+University.
 
 <!--
-  Note for Rudra: the raw IEEE paper PDF and the raw patent-office PDF are
-  deliberately not ingested (see scripts/ingest.py _collect_paths docstring) —
-  the paper is 48% references/citations by chunk count, and the patent PDF
-  exposes a co-applicant's home address. If you want the bot to answer
-  deeper technical questions about the paper (specific EEG classification
-  accuracy, exact hardware/sensor models, dataset details), add that as
-  clean prose here rather than re-ingesting the raw PDF.
+  Venue, organiser, author list and link live in awards-and-certifications.md.
+  The raw paper and patent PDFs are deliberately not ingested (see
+  scripts/ingest.py): the paper alone was 48% of the index, and both hold other
+  people's contact details. For deeper questions about the paper
+  (accuracy, hardware, dataset), add clean prose here instead.
 -->
 
 ## Personal portfolio site
 
-**What it is:** Rudra's portfolio at which this assistant lives — a
-React single-page site presenting his work, with PersonaQuery embedded as an
-"Ask AI" assistant.
+**What it is:** Rudra's portfolio at https://rudrajoshi.dev, where this
+assistant lives. It is a single page with his projects, career path, skills,
+interests, the "Ask my AI" section and a contact form. Version 3 went live in
+December 2026.
 
-**Stack:** React 18 (Create React App), React-Bootstrap, GSAP with
-ScrollTrigger for motion, and an Express + Nodemailer server backing the
-contact form.
+**Stack:** React 19, TypeScript, Vite and three.js, prerendered to static HTML
+and served by a Cloudflare Worker. PersonaQuery, LLMRouter and Cognitive Chair
+each have an interactive scene.
 
-**Notable implementation details:** the desktop experience is a full-page
-section deck rather than a scrolling document — wheel input advances between
-Home, Skills, Projects and Contact, and within Projects it moves horizontally
-through project panels before releasing to the next section. Below 900px it
-degrades to native scrolling. The PersonaQuery drawer is integrated so that
-citation chips in an answer navigate the page to the relevant section, and
-project cards can pre-fill the assistant with a question about themselves.
+**Contact form:** it posts to the same Worker, which checks the origin,
+rate-limits and validates the message, then mails it with Cloudflare Email
+Sending.
+
+**Ask section:** four suggested questions show answers written ahead of time,
+which a visitor can ask again live. Typed questions go to the PersonaQuery API.
+Each citation number opens the passage behind it, and an answer without a source
+is not shown.

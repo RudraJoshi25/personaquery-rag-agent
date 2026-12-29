@@ -1,6 +1,9 @@
 # Public links (Rudra Joshi)
 
 ## Products / Demos
+- Portfolio (live): https://rudrajoshi.dev
+- PersonaQuery code: https://github.com/RudraJoshi25/personaquery-rag-agent
+- LLMRouter code: https://github.com/RudraJoshi25/LLMRouter
 - HealthEcho (live): https://healthecho.vercel.app/
 
 ## Profiles
