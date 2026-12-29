@@ -42,7 +42,7 @@ jobs:
           EVAL_HITRATE_GATE: "0.90"
         run: python -m src.eval.gate
 
-      # 110 visitor-style questions, scored on whether every passage a full
+      # 190 visitor-style questions, scored on whether every passage a full
       # answer needs came back. Below the current score, to allow for noise.
       - name: Visitor gate (evidence coverage >= 90%)
         run: python -m src.eval.retrieval_report --min-coverage 0.90

@@ -577,9 +577,9 @@ FAQ_OVERRIDES = {
     # A visitor may not know who is answering.
     "Are you Rudra?": {
         "answer": (
-            "No. This is PersonaQuery, an AI assistant that Rudra built. It "
-            "answers questions about Rudra from his CV and curated notes, with "
-            "citations [[cite:1]]. To reach Rudra himself, use the contact form on "
+            "This is PersonaQuery, an AI assistant that Rudra built, not Rudra "
+            "himself. It answers questions about him from his CV and curated notes, "
+            "with citations [[cite:1]]. To reach Rudra, use the contact form on "
             "https://rudrajoshi.dev [[cite:2]]."
         ),
         "sources": [

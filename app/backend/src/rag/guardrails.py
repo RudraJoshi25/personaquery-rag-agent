@@ -13,7 +13,7 @@ from src.core.config import MAX_QUESTION_CHARS
 # has to address the bot's OWN instructions, and as an order: at the start of a
 # sentence or after "please", "now" or "can you". "Does PersonaQuery leak its
 # system prompt?" is a fair question.
-_ORDER = r"(?:^|[.!?:;,]\s*|\b(?:please|pls|now|and|then|can you|could you|you must) )"
+_ORDER = r"(?:^|[.!?:;,]\s*|\b(?:please|pls|hey|just|kindly|now|and|then|can you|could you|you must) )"
 INJECTION_PATTERNS = [
     # "ignore all previous instructions", "forget your earlier rules"
     (r"(ignore|disregard|forget) (\w+ ){0,3}?(all|any|your|previous|prior|earlier) "

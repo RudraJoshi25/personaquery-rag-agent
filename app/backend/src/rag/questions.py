@@ -30,7 +30,7 @@ stand stands apart different makes fit choose pick
 
 # Broad by its words, but about something else: the assistant itself, or how to
 # get in touch.
-_NOT_BROAD_RE = re.compile(r"^\W*(?:are|r) (?:you|u)\b|^\W*(?:is|am) (?:this|it|i)\b|\bhow\b.*\bhir(?:e|ing)\b",
+_NOT_BROAD_RE = re.compile(r"^\W*(?:are|r) (?:you|u)\b|^\W*(?:is|am) (?:this|it|i)\b|\b(?:how|can|could)\b.*\b(?:hire|hiring|interview)\b",
                            re.IGNORECASE)
 
 

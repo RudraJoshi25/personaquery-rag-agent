@@ -26,11 +26,13 @@ ANSWER_DEADLINE_S = float(os.getenv("ANSWER_DEADLINE_S", "25"))
 # model adds after it is unsupported ("Not stated in the documents, but yes, he
 # accepts the offer" used to pass).
 REFUSAL = "Not stated in the documents."
-# Ways a model says so: "The passages do not show that Rudra worked at Google."
+# An answer that OPENS by saying so: "The passages do not show that he worked at
+# Google." Further in, it may qualify a right answer that lost its citations.
 _REFUSAL_RE = re.compile(
-    r"\bnot (?:stated|mentioned|listed|specified|included|covered)\b"
-    r"|\b(?:do|does)(?: not|n['\u2019]t) (?:show|mention|say|state|list|include|contain|cover|specify|provide|give)\b"
-    r"|\bno (?:mention|information|record|passage)\b", re.IGNORECASE)
+    r"^[\"'\u201c\s-]*(?:no,? )?(?:(?:this|that|it) is )?"
+    r"(?:not (?:stated|mentioned|listed|specified|included|covered)\b"
+    r"|(?:the|these) (?:passages|documents|sources) (?:do not|don['\u2019]t|say nothing)\b"
+    r"|(?:there is )?no (?:mention|information|record|passage)\b)", re.IGNORECASE)
 
 
 def _guard(answer: str, valid_ids: set[int]) -> str | None:
@@ -43,7 +45,7 @@ def _guard(answer: str, valid_ids: set[int]) -> str | None:
     a = (answer or "").strip()
     if cited_ids(a, valid_ids):
         return a
-    return REFUSAL if _REFUSAL_RE.search(a[:200]) else None
+    return REFUSAL if _REFUSAL_RE.match(a) else None
 
 
 def _build_sources(answer: str, sources_with_ids: list[tuple]) -> list[dict[str, Any]]:
@@ -106,10 +108,7 @@ def run_rag(
     may_generate is asked once a model call is needed; False means this visitor
     has had their share of the daily quota and gets cited source text.
 
-    use_faq=False bypasses the precomputed FAQ layer. Only the FAQ builder
-    (scripts/precompute_faq.py) should do this — otherwise it would read its
-    own previous output and cache it back, freezing stale answers in place
-    instead of regenerating them from the current index.
+    use_faq=False skips the saved answers, so an evaluation measures the model.
     """
     trace_id = trace_id or new_trace_id()
     t0 = time.perf_counter()

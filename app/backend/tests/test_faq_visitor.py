@@ -105,6 +105,7 @@ PARAPHRASES = [
     ("are you rudra", BOT, True),
     ("are you human", BOT, True),
     ("are you a bot", BOT, False),
+    ("are you an AI engineer", NONE, False),
     # The opposite question, and other people's details.
     ("what programming languages doesn't he know", NONE, False),
     ("What is Kshitij Joshi's phone number?", NONE, False),

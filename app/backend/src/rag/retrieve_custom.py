@@ -213,7 +213,7 @@ def retrieve(
 
 def make_context_pack(
     hits: list[dict[str, Any]],
-    max_chars: int = 12000,
+    max_chars: int = 13000,
     source_ids: list[int] | None = None,
 ) -> str:
     """Context block handed to the LLM, with citable source identifiers."""

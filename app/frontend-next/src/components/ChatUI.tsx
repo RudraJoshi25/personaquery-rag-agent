@@ -230,7 +230,7 @@ export default function ChatUI() {
         </div>
 
         <p className="mt-2 text-center text-sm text-white/70">
-          Ask questions about Rudra’s resume, patent, and research paper (RAG + Qwen 3.8).
+          Ask questions about Rudra’s CV, projects, education and awards (RAG + Qwen 3.8).
         </p>
       </header>
 

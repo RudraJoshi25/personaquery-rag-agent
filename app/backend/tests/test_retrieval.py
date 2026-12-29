@@ -86,7 +86,7 @@ def test_broad_questions(q):
     "who is Kshitij Joshi", "where is he", "where is Rudra based?", "what does he know", "how old is he",
     "what is personaquery", "what did he study", "is he married?", "when can he start", "can I call him",
     "what is Rudra's email?", "why did he leave his last job",
-    "What did he do in 2022?", "How do I hire him?", "how can i hire rudra", "are you human", "are you rudra",
+    "What did he do in 2022?", "How do I hire him?", "how can i hire rudra", "can we interview him", "are you human", "are you rudra",
     "is this rudra", "who is she", "what is he good at", "is he living with someone", "???", "2024?"])
 def test_questions_with_a_topic_are_not_broad(q):
     assert not is_broad(q)

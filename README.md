@@ -87,12 +87,15 @@ Two sets, both run on every push; CI fails if either drops below 90%.
 | Set | What it checks | Before (Nov 2026) | Now |
 |-----|----------------|------------------:|----:|
 | `qa.jsonl`, 18 questions | one expected snippet in the top 8 | 17/18 | 18/18 |
-| `visitor_qa.jsonl`, 110 questions | every passage a full answer needs | 84% | 100% |
-| `visitor_qa.jsonl`, `unseen_1` (40) | the same, by a writer who saw neither code nor documents | 82% | 97% |
+| `visitor_qa.jsonl`, 110 questions | every passage a full answer needs | 84%* | 100% |
+| `visitor_qa.jsonl`, `unseen_1` (40) | the same, written by an AI agent that saw neither code nor documents | 82% | 97% |
 | `visitor_qa.jsonl`, `unseen_2` (40) | a second such set, scored after the last change was chosen | 80% | 97% |
 
-`unseen_2` is the number to trust: the others were used to choose fixes, and
-the documents were improved along the way. "Now" also counts the profile
+\* Without two questions on a project the documents did not mention then.
+
+`unseen_2` is the fairest number: the others were used to choose fixes, and the
+documents were improved along the way. About half of it repeats `unseen_1` in
+other words; the 14 scored questions that don't reach 96%. "Now" also counts the profile
 passages sent with every question, up to 15 passages against 8 before; the old
 ranking given 13 reaches 83% on `unseen_2`.
 

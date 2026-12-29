@@ -70,6 +70,14 @@ def test_uncited_refusal_becomes_the_fixed_text(run, text):
     assert res["answer"] == rag.REFUSAL and res["sources"] == [] and "degraded" not in res
 
 
+@pytest.mark.parametrize("text", [
+    "Rudra has a Master of Computer Science, but the passages do not show a PhD.",
+    "HealthEcho does not provide medical advice; it is a symptom chatbot.",
+])
+def test_a_right_answer_without_citations_is_not_called_unstated(run, text):
+    assert run(text)["degraded"] is True
+
+
 def test_visitor_quota_gives_cited_text_without_a_model_call(run, monkeypatch):
     run("unused")
     monkeypatch.setattr(rag, "generate", lambda *a, **k: pytest.fail("model called"))
