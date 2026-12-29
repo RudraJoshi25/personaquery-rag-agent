@@ -4,7 +4,7 @@ PersonaQuery is a retrieval-augmented generation (RAG) assistant that answers
 questions about a single person (Rudra Joshi) strictly from that person's own
 documents, with inline citations and prompt-injection guardrails.
 
-It is a **portfolio-scale** system: a small private corpus, a hybrid retriever
+It is a **portfolio-scale** system: a small personal corpus, a hybrid retriever
 built on local files, and a hosted LLM. See [Scope & Limitations](#scope--limitations).
 
 ---
@@ -83,30 +83,38 @@ It answers 503 only when the index can't be read.
 
 ## Evaluation
 
-`src/eval/qa.jsonl` is an 18-question golden set. CI runs the test suite and
-fails if retrieval hit-rate@8 drops below 90%. Current: **94.4% (17/18)**.
+Two sets, both run on every push; CI fails if either drops below 90%.
+
+| Set | What it checks | Before (Nov 2026) | Now |
+|-----|----------------|------------------:|----:|
+| `qa.jsonl`, 18 questions | one expected snippet in the top 8 | 17/18 | 18/18 |
+| `visitor_qa.jsonl`, 110 questions | every passage a full answer needs | 84% | 100% |
+| `visitor_qa.jsonl`, `unseen_1` (40) | the same, by a writer who saw neither code nor documents | 82% | 97% |
+| `visitor_qa.jsonl`, `unseen_2` (40) | a second such set, scored after the last change was chosen | 80% | 97% |
+
+`unseen_2` is the number to trust: the others were used to choose fixes, and
+the documents were improved along the way. "Now" also counts the profile
+passages sent with every question, up to 15 passages against 8 before; the old
+ranking given 13 reaches 83% on `unseen_2`.
+
+These scores say the right passages reach the model, not that the answer is
+good. `python -m src.eval.answer_eval` scores real answers and needs the Groq
+key.
+
 The research paper and patent PDFs are deliberately not ingested (co-author
-PII, reference-list noise); `data/curated/projects.md` summarises both.
-
-### Known limitations
-
-- **q10 ("Summarize my professional profile.") is borderline and currently
-  fails retrieval.** "profile" matches the curated `linkedin-profile.md`,
-  `education.md` and `projects.md` chunks about as well as the CV summary
-  line, which sits just outside the top 8 (it is 3rd at top-10). It has
-  flipped between pass and fail with ColBERT model and corpus changes. Left
-  failing rather than tuning the golden set to pass. 18 cases is a small set,
-  so treat the score as a regression alarm, not a guarantee.
+PII, reference-list noise). `projects.md` summarises the paper and
+`awards-and-certifications.md` the patent application.
 
 ---
 
 ## Scope & Limitations
 
-- **Tiny, personal corpus** (~58 chunks). Retrieval metrics would not transfer
+- **Tiny, personal corpus** (58 passages). Retrieval metrics would not transfer
   unchanged to a large heterogeneous corpus.
 - **Brute-force vector search** over an in-RAM matrix. Fine at this size.
 - **Single LLM provider.** The FAQ cache and extractive fallback keep the bot
   answering during a provider outage; there is no second provider.
 - **In-process rate limiter and caches**: single-instance only.
-- **Eval is snippet/keyword based**, not a semantic judge.
+- **Retrieval is scored against labelled passages, answers by keywords and
+  citations**, not by a semantic judge.
 - **No authentication.** Single-persona, public read-only.
