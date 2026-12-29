@@ -19,7 +19,7 @@ profile background summary summarise summarize summarised summarized sum introdu
 story overview short version quick brief nutshell paragraph sentence sentences words one two three
 living life career professional professionally person guy man candidate dude bloke human
 why hire hiring good great any special unique impressive interesting
-""".split())
+""".split())  # noqa: SIM905
 
 
 def is_broad(question: str) -> bool:

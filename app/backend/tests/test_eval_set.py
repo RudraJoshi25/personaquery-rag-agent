@@ -87,10 +87,10 @@ def test_no_private_contact_details():
 
 
 def test_source_to_chunk_recovers_text_past_the_snippet():
-    c = next(c for c in CHUNKS if "Engineering practices" in c["text"])
+    c = max(CHUNKS, key=lambda c: len(c["text"]))
     src = {"id": 1, "file_name": c["metadata"]["file_name"], "section": c["metadata"]["section"],
            "snippet": c["text"][:320]}
-    assert "Engineering practices" not in src["snippet"]
+    assert len(c["text"]) > 320
     assert source_to_chunk(src, CHUNKS) is c
     gone = {**src, "snippet": "text that is no longer in the index"}
     assert source_to_chunk(gone, CHUNKS) is gone
