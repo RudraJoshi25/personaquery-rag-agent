@@ -2,23 +2,27 @@
 Retrieval pipeline.
 
     question
-      -> about the person in general?  yes -> one passage per facet of a profile
-                                       no  -> hybrid search: dense + BM25, fused
+      -> hybrid search: dense + BM25, fused
       -> late-interaction (ColBERT) rerank                        (rerank.py)
-      -> the best top_k
+      -> the best top_k, plus the profile: one passage per side of the person
+         (a question about the person in general gets the profile alone)
 
-WHY BROAD QUESTIONS TAKE ANOTHER ROUTE
---------------------------------------
+WHY THE PROFILE IS ALWAYS THERE
+-------------------------------
 "who is rudra joshi" carries no content to search for: every document here is
 about Rudra, so the name says nothing about which passage is wanted. Ranking
 on it returned the passages that spell the name out (a quiz certificate, the
 paper) and none that describe the person, whose text is first person or a CV
 fragment. The answer then left out the degree, the experience and the summary.
-Such a question is a request for a profile, so it is answered by searching for
-the parts of one and taking the best passage for each.
 
-On the visitor set's identity questions this took evidence coverage from 44%
-to 100%. Tried on the same questions and dropped, because ranking got no
+A rule for "who is he" questions fixed those, and 40 questions written by
+somebody who had not seen the rule showed how little that was worth: "ok so
+whats this guys deal" and "sell me on him but no fluff" got past it. So the
+passages that sum him up now go with every question. On a second unseen set of
+40, the evidence found went from 84% to 97%; the same number of extra passages
+taken by rank alone reached 87%.
+
+Tried and dropped, because ranking got no
 better: removing the name from the query, adding dense or BM25 scores to
 ColBERT's, splitting two-part questions, LLM paraphrases of the question, and
 dropping passages far below the best (fewer to read, but it lost evidence).
@@ -36,7 +40,7 @@ from src.rag.store import HybridStore
 
 RRF_K = int(os.getenv("RRF_K", "60"))
 
-# What a profile is made of. Searches, not passages: whichever document covers
+# What a profile is made of, most needed first. Searches, not passages: whichever document covers
 # a facet best is the one used.
 PROFILE_FACETS = (
     "summary: degree, work rights and the role he is seeking",
@@ -197,9 +201,12 @@ def retrieve(
     top_k: int = TOP_K,
     trace_id: str | None = None,
 ) -> list[dict[str, Any]]:
+    """The best top_k passages, then the profile passages not among them."""
     store = _get_store()
     broad = is_broad(question)
-    hits = _profile_hits(store, trace_id)[:top_k] if broad else _search(store, question, top_k, trace_id)
+    hits = [] if broad else _search(store, question, top_k, trace_id)
+    seen = {h["metadata"]["doc_id"] for h in hits}
+    hits += [h for h in _profile_hits(store, trace_id) if h["metadata"]["doc_id"] not in seen]
     log_event("INFO", "retrieved", trace_id=trace_id, broad=broad, n=len(hits))
     return hits
 

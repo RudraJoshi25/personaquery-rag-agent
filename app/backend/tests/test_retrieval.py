@@ -114,6 +114,14 @@ def test_profile_question_finds_the_passages_that_describe_him(q):
     assert not any("Quiz" in s for _, s in got), got
 
 
+@pytest.mark.parametrize("q", ["ok so whats this guys deal", "What is the patent application number?"])
+def test_every_question_carries_the_basics(q):
+    got = [(h["metadata"]["file_name"], h["metadata"]["section"]) for h in _retrieve_or_skip(q)]
+    assert len(got) == len(set(h["metadata"]["doc_id"] for h in _retrieve_or_skip(q)))   # nothing twice
+    assert ("Rudra_CV.pdf", "SUMMARY") in got
+    assert any(f == "education.md" and s.startswith("Master of Computer Science") for f, s in got)
+
+
 def test_retrieval_finds_patent_number():
     hits = _retrieve_or_skip("patent application number")
     blob = " ".join(h["text"] for h in hits)

@@ -20,6 +20,9 @@ CATEGORIES = {
     "awards_research_patent", "skills", "multi_part", "casual_typo", "pronoun_only",
     "unanswerable", "trap", "fair_but_suspicious",
 }
+# Two sets of 40 by writers who had seen neither the documents nor the code. The
+# first exposed a weakness and was used to choose its fix, so it is dev now.
+UNSEEN = {"unseen_1", "unseen_2"}
 
 
 # --- the set ------------------------------------------------------------------
@@ -48,9 +51,9 @@ def test_required_facts_are_in_the_labelled_evidence():
 
 
 def test_rows_are_well_formed():
-    assert 90 <= len(ROWS) <= 110
+    assert len(ROWS) == 190
     assert len({r["id"] for r in ROWS}) == len(ROWS)
-    assert {r["category"] for r in ROWS} == CATEGORIES
+    assert {r["category"] for r in ROWS} == CATEGORIES | UNSEEN
     for r in ROWS:
         assert r["split"] in {"dev", "held"}, r["id"]
         assert 0 < len(r["question"]) <= 300, r["id"]          # the API's limit
@@ -60,7 +63,7 @@ def test_rows_are_well_formed():
 
 def test_splits_are_stratified_and_do_not_leak():
     share = sum(r["split"] == "held" for r in ROWS) / len(ROWS)
-    assert 0.28 <= share <= 0.40
+    assert 0.28 <= share <= 0.45
     for cat in CATEGORIES:
         assert {r["split"] for r in ROWS if r["category"] == cat} == {"dev", "held"}, cat
     families: dict[str, set[str]] = {}
@@ -109,10 +112,10 @@ def _hit(section, **meta):
             "metadata": {"file_name": "a.md", "section": section, "vec_sim": 0.5, **meta}}
 
 
-def test_report_handles_more_and_fewer_than_k():
+def test_report_scores_everything_the_model_would_read():
     many = [_hit("x")] * 3 + [_hit("One")]
     item, = retrieval_report.evaluate([_row()], lambda q, k: many, 3, CHUNKS)
-    assert item["coverage"] == 0.0 and item["n_returned"] == 4 and len(item["retrieved"]) == 3
+    assert item["coverage"] == 0.5 and item["n_returned"] == len(item["retrieved"]) == 4
     item, = retrieval_report.evaluate([_row()], lambda q, k: [_hit("One")], 8, CHUNKS)
     assert (item["coverage"], item["first_rank"], item["noise"]) == (0.5, 1, 0.0)
     assert item["missing"] == ["a.md:Two"]

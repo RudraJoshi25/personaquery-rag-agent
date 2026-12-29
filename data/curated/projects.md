@@ -53,8 +53,9 @@ citation is replaced with cited text from the documents.
   cosine scores need no calibration
 - **Reranking:** ColBERT late interaction (`answerai-colbert-small-v1`) scores
   every passage and picks the top eight
-- **Broad questions:** "who is Rudra" is searched as the parts of a profile
-  (summary, degree, experience, projects, awards, about, current work), one passage for each
+- **Profile:** one passage for each side of him (summary, degree, experience,
+  projects, awards, about, current work) goes with every question, and "who is
+  Rudra" gets just those
 - **Chunking:** by section, with a size per document type: up to 90 words for
   the CV, 140 for LinkedIn and 160 for project notes
 - **Storage:** a NumPy matrix plus JSONL chunks, with no external vector
@@ -72,7 +73,7 @@ and latency logging.
 
 <!-- No score is stated here so that it cannot go stale. -->
 **Evaluation:** an 18-item golden set measures retrieval hit-rate and recall@k,
-answer keyword match and citation compliance. A second set of 110 visitor-style
+answer keyword match and citation compliance. A second set of 190 visitor-style
 questions checks that every passage a full answer needs was found. On every
 push, CI runs ruff, the full pytest suite and both retrieval gates; the build
 fails if hit-rate@8 drops below 0.90.
@@ -81,7 +82,7 @@ fails if hit-rate@8 drops below 0.90.
 passages, so questions about Rudra brought back the paper and its co-authors'
 details. The fix was a chunk size for each document type. Later, "who is Rudra
 Joshi" favoured passages that repeat the name over the ones that describe him,
-which led to the separate route for broad questions.
+so the passages that sum him up now go with every question.
 
 <!--
   Resolved against the code: an August 2026 LinkedIn summary named LangChain,

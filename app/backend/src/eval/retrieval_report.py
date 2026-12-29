@@ -93,16 +93,19 @@ def evaluate(
             hits = retrieve(q, k)
         except Exception as exc:
             hits, item["error"] = [], f"{type(exc).__name__}: {exc}"
-        found = groups_satisfied(ev, hits, k)
+        # k is how many are ranked; the profile passages come on top, and the
+        # model reads them all.
+        n = max(k, len(hits))
+        found = groups_satisfied(ev, hits, n)
         item.update(
-            coverage=evidence_coverage(ev, hits, k),
-            full=full_coverage(ev, hits, k),
-            first_rank=first_relevant_rank(ev, hits, k),
-            rr=reciprocal_rank(ev, hits, k),
-            noise=noise_share(ev, hits, k),
+            coverage=evidence_coverage(ev, hits, n),
+            full=full_coverage(ev, hits, n),
+            first_rank=first_relevant_rank(ev, hits, n),
+            rr=reciprocal_rank(ev, hits, n),
+            noise=noise_share(ev, hits, n),
             missing=[group_label(g) for g, ok in zip(ev, found) if not ok],
             n_returned=len(hits),
-            retrieved=[chunk_label(h) for h in hits[:k]],
+            retrieved=[chunk_label(h) for h in hits],
             guard_blocked=not check_question(q).allowed,
             # retrieve() falls back silently when a model fails to load, and
             # the numbers then describe a different system.
@@ -178,7 +181,7 @@ def print_items(items: list[dict[str, Any]]) -> None:
 
 
 def print_table(summary: dict[str, Any], k: int) -> None:
-    print(f"\n{'':26}{'n':>4}{'scored':>8}{'cover@' + str(k):>10}{'full':>7}{'hit':>7}{'MRR':>7}"
+    print(f"\n{'':26}{'n':>4}{'scored':>8}{'evidence':>10}{'full':>7}{'hit':>7}{'MRR':>7}"
           f"{'noise':>7}{'faq':>5}{'guard':>7}")
     for name, s in summary.items():
         print(f"{name:26}{s['n']:>4}{s['n_scored']:>8}{_fmt(s['coverage']):>10}{_fmt(s['full']):>7}"

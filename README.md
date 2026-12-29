@@ -52,7 +52,7 @@ python -m uvicorn src.main:app --reload           # serves /chat and /health
 
 python -m pytest tests -q                         # unit + integration tests
 python -m src.eval.gate                           # retrieval-only gate (no token needed)
-python -m src.eval.retrieval_report               # 110 visitor questions, evidence coverage
+python -m src.eval.retrieval_report               # 190 visitor questions, evidence coverage
 python -m src.eval.answer_eval                    # visitor questions on the real model
 ```
 
