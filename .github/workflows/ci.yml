@@ -39,6 +39,11 @@ jobs:
           EVAL_HITRATE_GATE: "0.90"
         run: python -m src.eval.gate
 
+      # Visitor-style questions, scored on evidence coverage. Report only:
+      # the numbers to read when retrieval or the documents change.
+      - name: Visitor retrieval report
+        run: python -m src.eval.retrieval_report
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
