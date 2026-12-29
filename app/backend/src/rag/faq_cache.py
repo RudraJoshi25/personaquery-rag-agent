@@ -51,6 +51,7 @@ FAQ_ENABLED = os.getenv("FAQ_CACHE_ENABLED", "true").lower() in {"1", "true", "y
 FAQ_MIN_SIMILARITY = float(os.getenv("FAQ_MIN_SIMILARITY", "0.86"))
 
 _cache: dict[str, Any] | None = None
+_index_match: bool | None = None  # None until a cache file has been read
 
 
 def index_sha(path: Path | None = None) -> str:
@@ -63,8 +64,31 @@ def index_sha(path: Path | None = None) -> str:
 _loaded = False
 
 
+def status() -> dict[str, Any]:
+    """For /health. Reads state only: loading may need the embedding model."""
+    return {"faq_entries": len(_cache["entries"]) if _cache else 0,
+            "faq_matches_index": _index_match}
+
+
+def _embed_missing(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Embed entries written by hand, where no model was available. If that
+    fails, serve the others rather than none."""
+    missing = [e for e in entries if not e.get("embedding")]
+    if not missing:
+        return entries
+    try:
+        from src.rag.embedder import get_embedder
+
+        for e, vec in zip(missing, get_embedder().embed([e["question"] for e in missing])):
+            e["embedding"] = vec
+        print(f"[faq] embedded {len(missing)} entries that had no vector", flush=True)
+    except Exception as exc:
+        log_event("ERROR", "faq_embed_failed", n=len(missing), error=str(exc))
+    return [e for e in entries if e.get("embedding")]
+
+
 def _load() -> dict[str, Any] | None:
-    global _cache, _loaded
+    global _cache, _loaded, _index_match
     if _loaded:
         return _cache
     _loaded = True
@@ -80,12 +104,13 @@ def _load() -> dict[str, Any] | None:
         return None
 
     # Refuse to serve answers generated from an older corpus.
-    if data.get("index_sha") != index_sha():
+    _index_match = data.get("index_sha") == index_sha()
+    if not _index_match:
         print("[faq] cache was built from a different index; ignoring it. "
               "Re-run scripts/precompute_faq.py to refresh.", flush=True)
         return None
 
-    entries = data.get("entries", [])
+    entries = data["entries"] = _embed_missing(data.get("entries", []))
     if not entries:
         return None
 
@@ -103,9 +128,12 @@ def lookup_faq(question: str, trace_id: str | None = None) -> dict[str, Any] | N
         return None
 
     try:
+        from src.rag.cache import cached_embed
         from src.rag.embedder import get_embedder
 
-        q = np.array(get_embedder().embed_query(question), dtype="float32")
+        # Shared with retrieval, which embeds the same question on a miss.
+        vec, _ = cached_embed(question, get_embedder().embed_query)
+        q = np.array(vec, dtype="float32")
         q /= (np.linalg.norm(q) + 1e-12)
 
         sims = data["_matrix"] @ q
@@ -113,6 +141,10 @@ def lookup_faq(question: str, trace_id: str | None = None) -> dict[str, Any] | N
         score = float(sims[best])
 
         if score < FAQ_MIN_SIMILARITY:
+            # Evidence for choosing FAQ_ALIASES. Never the visitor's words:
+            # only how long they were and which of OUR questions came closest.
+            log_event("INFO", "faq_miss", trace_id=trace_id, q_len=len(question),
+                      best_score=round(score, 4), nearest=data["entries"][best]["question"])
             return None
 
         entry = data["entries"][best]
