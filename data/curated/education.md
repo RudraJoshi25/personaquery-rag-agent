@@ -12,6 +12,8 @@
 
 ## Master of Computer Science — University of Wollongong
 
+Rudra Joshi's postgraduate degree.
+
 - **Institution:** University of Wollongong (UOW), Australia
 - **Degree:** Master of Computer Science
 - **Major:** Machine Learning and Big Data
@@ -22,7 +24,7 @@
   a 30% tuition fee waiver
 - Satisfied the University's Independent Learners Introductory Program
 
-### Subjects studied (Master of Computer Science)
+### Subjects studied in Rudra's Master of Computer Science
 
 - Computer Vision Algorithms and Systems (CSCI935)
 - Modern Cryptography (CSCI971)
@@ -40,7 +42,7 @@
 - AI and Cybersecurity (CSIT975)
 - Web Server Programming (MTS9307)
 
-### Highlights
+### Results in Rudra's Master of Computer Science
 
 - Graduated with High Distinctions in Programming and Data Structures,
   Web Development, Strategic Network Design and the Professional Capstone
@@ -54,13 +56,17 @@
 
 ## Bachelor of Technology, Computer Science and Engineering — GSFC University
 
-- **Institution:** GSFC University, Vadodara, Gujarat, India
+Rudra Joshi's undergraduate degree.
+
+- **Institution:** GSFC University (Gujarat State Fertilizers and Chemicals
+  University), Vadodara, Gujarat, India
 - **Degree:** Bachelor of Technology in Computer Science and Engineering
+- **Specialisation:** Data Science
 - **Admitted:** 2019
 - **Graduated:** 2023
 - **Award:** Achiever's Award, academic year 2021–22
 
-### Subjects studied (B.Tech)
+### Subjects studied in Rudra's B.Tech
 
 **Foundation and mathematics:** Communication Skills, Mathematics I,
 Mathematics II, Discrete Mathematics, Mathematics for Specialization,
@@ -78,7 +84,7 @@ Emerging Technology, Entrepreneurship Development.
 
 **Industrial Internships** were completed across multiple semesters.
 
-### Highlights
+### Research and activities during Rudra's B.Tech
 
 - The Cognitive-Chair research — which won Best Paper at IEEE AIST 2022 —
   was carried out during this degree.
