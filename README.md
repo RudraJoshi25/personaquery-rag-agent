@@ -44,7 +44,8 @@ cd app/backend
 pip install -r requirements.txt
 echo "GROQ_API_KEY=gsk_..." > .env                # free key from console.groq.com
 
-python -m scripts.ingest                          # rebuild storage/ from data/
+python -m scripts.ingest                          # rebuild storage/ from data/ (needs the CV PDF)
+python -m scripts.ingest --curated-only           # same, keeping the committed CV chunks
 python -m scripts.precompute_faq                  # rebuild FAQ answers (calls the LLM)
 python -m uvicorn src.main:app --reload           # serves /chat and /health
 
@@ -65,6 +66,17 @@ Key environment variables:
 | `RERANK_ENABLED` | true | ColBERT rerank |
 | `FAQ_CACHE_ENABLED` | true | serve precomputed answers |
 | `INJECTION_GUARD_ENABLED` | true | prompt-injection guard |
+| `ANSWER_DEADLINE_S` | 25 | longest a visitor waits, retries included, before the extractive fallback |
+| `FRONTEND_ORIGIN` | (none) | the site allowed to call the API from a browser; without it only localhost:3000 may |
+| `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_S` | 20 / 60 | requests per visitor per window, in seconds |
+| `TRUST_PROXY` | true on Cloud Run, else false | read the visitor's address from `X-Forwarded-For` |
+| `TRUSTED_PROXY_HOPS` | 0 | entries your own proxies append after the visitor's. Cloud Run's run.app address: 0. Render: 2. Raise it when a load balancer or Cloudflare goes in front; too high lets visitors dodge the limit |
+| `LOG_MAX_BYTES` | 1000000 | size at which `logs/*.jsonl` rotate (one old file is kept) |
+| `API_DOCS_ENABLED` | false | serve `/docs` and `/openapi.json` |
+
+`GET /health` reports what the instance is really serving: chunk count, index
+hash, whether ColBERT is ready, and whether the FAQ cache matches the index.
+It answers 503 only when the index can't be read.
 
 ---
 
