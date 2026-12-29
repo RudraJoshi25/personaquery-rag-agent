@@ -44,9 +44,10 @@ def _patch_post(monkeypatch, seq):
     def fake_post(*a, **k):
         r = seq[min(calls["n"], len(seq) - 1)]
         calls["n"] += 1
+        calls["last"] = {**k, "json": dict(k["json"])}
         return r
 
-    monkeypatch.setattr(llm.requests, "post", fake_post)
+    monkeypatch.setattr(llm._session, "post", fake_post)
     return calls
 
 
@@ -206,3 +207,60 @@ def test_truncated_answer_with_nothing_complete_falls_back_without_retry(monkeyp
     assert res.ok is False and res.status == "truncated"
     assert calls["n"] == 1                          # no retry, no extra quota
     assert llm._get_breaker().status()["fails"] == 0  # not a provider failure
+
+
+def _limited(used, requested=1000, retry_after="30"):
+    return FakeResp(429, {"error": {"message": "Rate limit reached for model `m` on output tokens per "
+                    f"minute (OTPM): Limit 1000, Used {used}, Requested {requested}. Please try again."}},
+                    headers={"retry-after": retry_after})
+
+
+def test_full_minute_asks_again_for_what_is_left(monkeypatch):
+    """max_tokens equals the whole minute, so any earlier answer in it would
+    otherwise lock out the next visitor."""
+    calls = _patch_post(monkeypatch, [_limited(used=400), FakeResp(200, _ok_body())])
+    res = llm.answer("q", "ctx")
+    assert res.ok and calls["n"] == 2
+    assert calls["last"]["json"]["max_tokens"] == 600
+
+
+def test_asks_for_what_is_left_only_once(monkeypatch):
+    calls = _patch_post(monkeypatch, [_limited(used=1)])
+    assert llm.answer("q", "ctx").status == "rate_limited"
+    assert calls["n"] == 2
+
+
+def test_no_waiting_for_a_window_that_will_not_open(monkeypatch):
+    """Too little left and 30s to wait: fall back at once. A busy minute is not
+    a provider failure either, so the breaker stays shut."""
+    monkeypatch.setenv("LLM_MAX_DELAY", "8")
+    calls = _patch_post(monkeypatch, [_limited(used=900)])
+    res = llm.answer("q", "ctx")
+    assert res.status == "rate_limited" and calls["n"] == 1
+    assert llm._get_breaker().status()["fails"] == 0
+
+
+def test_deadline_bounds_calls_and_retries(monkeypatch):
+    clock = {"t": 100.0}
+    monkeypatch.setattr(llm.time, "perf_counter", lambda: clock["t"])
+    timeouts = []
+
+    def slow_post(*a, timeout, **k):
+        timeouts.append(timeout[1])
+        clock["t"] += timeout[1]
+        raise llm.requests.Timeout("slow")
+
+    monkeypatch.setattr(llm._session, "post", slow_post)
+    monkeypatch.setenv("LLM_TIMEOUT", "15")
+    res = llm.answer("q", "ctx", deadline=125.0)
+    assert res.status == "timeout" and not res.ok
+    assert timeouts == [15.0, 10.0]                 # the second attempt gets what is left
+    assert clock["t"] <= 125.0
+    clock["t"] = 124.0                              # retrieval used it all up
+    assert llm.answer("q", "ctx", deadline=125.0).status == "deadline"
+    assert len(timeouts) == 2
+
+
+def test_truncated_answer_accepts_near_miss_markers(monkeypatch):
+    _patch_post(monkeypatch, [FakeResp(200, _cut_body("One fact [cite:1]. And then it sto"))])
+    assert llm.answer("q", "ctx").text == "One fact [cite:1]."

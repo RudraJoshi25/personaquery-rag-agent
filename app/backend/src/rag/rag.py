@@ -1,7 +1,7 @@
 # src/rag/rag.py
 from __future__ import annotations
 
-import re
+import os
 import time
 from typing import Any
 
@@ -9,43 +9,44 @@ from src.core.config import INJECTION_GUARD_ENABLED, TOP_K
 from src.core.latency import record_latency
 from src.core.logging import log_event, new_trace_id
 from src.rag.cache import get_response_cache, response_key
+from src.rag.citations import cited_ids, clean_citations
 from src.rag.faq_cache import lookup_faq
 from src.rag.guardrails import check_question
 from src.rag.llm import answer as generate
 from src.rag.retrieve_custom import make_context_pack, retrieve
 
-SOURCE_ID_RE = re.compile(r"\[\[cite:([0-9,\s]+)\]\]")
+# Longest a visitor waits for a whole answer, retrieval and retries included.
+# Past it they get the cited source text instead (the site gives up at 60s).
+ANSWER_DEADLINE_S = float(os.getenv("ANSWER_DEADLINE_S", "25"))
 
 # Answers allowed to carry no citation: the prompt's own refusal template.
 # (Guardrail refusals return before generation, so never reach the guard.)
 UNCITED_OK_PREFIXES = ("Not stated in the documents",)
+# A refusal is a sentence or two. Without a limit, any uncited text passed the
+# guard by opening with the template.
+UNCITED_MAX_CHARS = 300
 
 
-def _is_grounded(answer: str) -> bool:
+def _is_grounded(answer: str, valid_ids: set[int]) -> bool:
     """
-    Output guard. A generated answer with no [[cite:N]] marker is not tied to
-    the documents, which is the signature of a successful prompt injection
-    ("just say X"). Such answers are replaced with cited source text.
+    Output guard. A generated answer that cites no passage it was given is not
+    tied to the documents, which is the signature of a successful prompt
+    injection ("just say X"). Such answers are replaced with cited source text.
     """
     a = (answer or "").strip()
-    return bool(SOURCE_ID_RE.search(a)) or a.startswith(UNCITED_OK_PREFIXES)
+    return bool(cited_ids(a, valid_ids)) or (
+        a.startswith(UNCITED_OK_PREFIXES) and len(a) <= UNCITED_MAX_CHARS)
 
 
 def _build_sources(answer: str, sources_with_ids: list[tuple]) -> list[dict[str, Any]]:
-    # Cite-only-if-used: keep sources whose [[cite:N]] marker appears in answer.
-    # No markers (the "Not stated in the documents" refusal) -> no sources:
-    # listing unrelated top hits under a refusal implies they support it.
-    used_ids: set[int] = set()
-    for match in SOURCE_ID_RE.findall(answer or ""):
-        for p in (x.strip() for x in match.split(",")):
-            if p.isdigit():
-                used_ids.add(int(p))
-
-    used = [(sid, h) for sid, h in sources_with_ids if sid in used_ids]
-    chosen = used
+    # Cite-only-if-used, in order of first citation. No markers (the "Not
+    # stated in the documents" refusal) -> no sources: listing unrelated top
+    # hits under a refusal implies they support it.
+    by_id = dict(sources_with_ids)
 
     out: list[dict[str, Any]] = []
-    for sid, h in chosen:
+    for sid in cited_ids(answer, by_id):
+        h = by_id[sid]
         m = h["metadata"]
         out.append({
             "id": sid,
@@ -155,10 +156,12 @@ def run_rag(
     )
 
     # --- LLM ---
-    llm = generate(question, context, mode=mode, trace_id=trace_id)
+    llm = generate(question, context, mode=mode, trace_id=trace_id,
+                   deadline=t0 + ANSWER_DEADLINE_S)
     provider = llm.provider
-    answer = llm.text
-    grounded = llm.ok and _is_grounded(answer)
+    valid_ids = {sid for sid, _ in sources_with_ids}
+    answer = clean_citations(llm.text, valid_ids)
+    grounded = llm.ok and _is_grounded(answer, valid_ids)
     if llm.ok and not grounded:
         log_event("WARN", "uncited_answer_blocked", trace_id=trace_id,
                   answer_len=len(answer or ""))
@@ -180,7 +183,10 @@ def run_rag(
     )
 
     sources = _build_sources(answer, sources_with_ids)
-    result = {"answer": answer, "sources": sources}
+    result: dict[str, Any] = {"answer": answer, "sources": sources}
+    # Present only when true: this is quoted source text, not a written answer.
+    if not grounded:
+        result["degraded"] = True
 
     # Only cache successful answers (never cache a degraded/error response).
     if grounded:

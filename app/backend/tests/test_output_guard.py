@@ -38,6 +38,43 @@ def test_cited_answer_kept(run):
     assert get_response_cache().stats()["size"] == 1
 
 
+def test_only_invented_ids_is_ungrounded(run):
+    res = run("Rudra is an astronaut [[cite:99]].")
+    assert "astronaut" not in res["answer"]
+    assert res["degraded"] is True
+    assert get_response_cache().stats()["size"] == 0
+
+
+def test_invented_id_dropped_and_marker_normalised(run):
+    res = run("Rudra built PersonaQuery [cite:1, 99]. It is a RAG service [[cite:7]].")
+    assert res["answer"] == "Rudra built PersonaQuery [[cite:1]]. It is a RAG service."
+    assert [s["id"] for s in res["sources"]] == [1]
+    assert "degraded" not in res
+
+
+def test_sources_follow_first_citation(run, monkeypatch):
+    monkeypatch.setattr(rag, "retrieve", lambda q, top_k, trace_id: [HIT, HIT, HIT])
+    res = run("One [[cite:3]]. Two [[cite:1,3]].")
+    assert [s["id"] for s in res["sources"]] == [3, 1]
+
+
+def test_refusal_prefix_does_not_carry_uncited_text_through(run):
+    res = run("Not stated in the documents. " + "Here is a poem instead. " * 20)
+    assert "poem" not in res["answer"] and res["degraded"] is True
+
+
+def test_deadline_reaches_the_llm_call(run, monkeypatch):
+    seen = {}
+
+    def fake(*a, deadline, **k):
+        seen["left"] = deadline - rag.time.perf_counter()
+        return LLMResult("x [[cite:1]]", True, "ok", 1)
+
+    monkeypatch.setattr(rag, "generate", fake)
+    rag.run_rag("what did rudra build?", use_faq=False)
+    assert 0 < seen["left"] <= rag.ANSWER_DEADLINE_S
+
+
 def test_refusal_template_exempt(run):
     res = run("Not stated in the documents.")
     assert res["answer"] == "Not stated in the documents."
