@@ -12,7 +12,7 @@ from src.core.latency import record_latency
 from src.core.logging import log_event, new_trace_id
 from src.rag.cache import get_response_cache, response_key
 from src.rag.citations import cited_ids, clean_citations
-from src.rag.faq_cache import lookup_faq
+from src.rag.faq_cache import lookup_faq, saved_fallback
 from src.rag.guardrails import check_question
 from src.rag.llm import LLMResult
 from src.rag.llm import answer as generate
@@ -35,6 +35,14 @@ _REFUSAL_RE = re.compile(
     r"|(?:there is )?no (?:mention|information|record|passage)\b)", re.IGNORECASE)
 
 
+# "Passages" is our word for what the model was given; to a visitor they are
+# Rudra's documents. The prompt says so, and the model still slips.
+_PASSAGES_RE = re.compile(
+    r"\bthe (?:provided |retrieved |given )?passages(?= (?:(?:also|only|both|do|does|did) )?"
+    r"(?:not|don['\u2019]t|do|show|say|state|list|give|offer|describe|mention|provide|rank|make|point|note|highlight|"
+    r"lean|support|cover|contain|include|suggest|indicate)\b)", re.IGNORECASE)
+
+
 def _guard(answer: str, valid_ids: set[int]) -> str | None:
     """
     Output guard: the text a visitor may see, or None to show cited source text
@@ -44,7 +52,7 @@ def _guard(answer: str, valid_ids: set[int]) -> str | None:
     """
     a = (answer or "").strip()
     if cited_ids(a, valid_ids):
-        return a
+        return _PASSAGES_RE.sub("Rudra's documents", a)
     return REFUSAL if _REFUSAL_RE.match(a) else None
 
 
@@ -179,6 +187,10 @@ def run_rag(
     if llm.ok and not grounded:
         log_event("WARN", "uncited_answer_blocked", trace_id=trace_id,
                   answer_len=len(llm.text))
+    if answer is None and use_faq and (saved := saved_fallback(question)):
+        log_event("WARN", "saved_fallback_used", trace_id=trace_id, status=llm.status)
+        return {"answer": saved["answer"], "sources": saved.get("sources", []),
+                "trace_id": trace_id, "cached": True, "cache_layer": "faq"}
     if answer is None:
         answer = _extractive_fallback(sources_with_ids)
         log_event("WARN", "extractive_fallback_used", trace_id=trace_id,

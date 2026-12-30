@@ -111,3 +111,38 @@ def test_guardrail_refusal_never_reaches_guard(run):
 def test_fallback_text_carries_the_degraded_marker():
     # The site recognises a stopgap by this phrase.
     assert "having trouble generating" in rag._extractive_fallback([(1, HIT)]).lower()
+
+
+def test_our_word_passages_becomes_documents(run):
+    res = run("The passages don't rank his skills, but they show RAG work [[cite:1]].")
+    assert res["answer"] == "Rudra's documents don't rank his skills, but they show RAG work [[cite:1]]."
+    # Describing how PersonaQuery works, the word is right.
+    kept = "It returns only the passages an answer cites [[cite:1]]."
+    get_response_cache().clear()
+    assert run(kept)["answer"] == kept
+
+
+@pytest.mark.parametrize("question, wanted", [
+    ("if you had to sell rudra to my cto in two sentences what would you say", "Why should we hire Rudra?"),
+    ("why should i pick him over the others", "Why should we hire Rudra?"),
+    ("tell me about him in two sentences", "Who is Rudra Joshi?"),
+    ("is he any good with databases?", None),
+    ("why should i not hire him", None),
+    ("what is JobPilot", None),
+])
+def test_failed_general_question_gets_the_saved_answer(monkeypatch, question, wanted):
+    from src.rag import faq_cache
+    entries = [{"question": q, "answer": f"{q} [[cite:1]]", "sources": [{"id": 1}]}
+               for q in (faq_cache.PROFILE_QUESTION, faq_cache.PITCH_QUESTION)]
+    monkeypatch.setattr(faq_cache, "_load", lambda: {"entries": entries})
+    monkeypatch.setattr(rag, "lookup_faq", lambda q, trace_id: None)
+    monkeypatch.setattr(rag, "retrieve", lambda q, top_k, trace_id: [HIT])
+    monkeypatch.setattr(rag, "make_context_pack", lambda hits, source_ids: "ctx")
+    monkeypatch.setattr(rag, "generate", lambda *a, **k: LLMResult("", False, "truncated", 1))
+    get_response_cache().clear()
+    res = rag.run_rag(question)
+    if wanted:
+        assert res["answer"].startswith(wanted) and res["sources"] and "degraded" not in res
+    else:
+        assert res["degraded"] is True
+    assert get_response_cache().stats()["size"] == 0

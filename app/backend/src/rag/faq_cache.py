@@ -45,6 +45,7 @@ from src.core.config import RAG_STORAGE_DIR as STORAGE_DIR
 from src.core.logging import log_event
 from src.rag.questions import (
     asks_for_length,
+    asks_for_pitch,
     is_broad,
     is_negated,
     is_pitch,
@@ -131,6 +132,17 @@ def _load() -> dict[str, Any] | None:
     _cache = data
     print(f"[faq] loaded {len(entries)} precomputed answers", flush=True)
     return _cache
+
+
+def saved_fallback(question: str) -> dict[str, Any] | None:
+    """The saved pitch or profile, for a general question the model failed to
+    answer. Better than quoting passages; for any other topic, None."""
+    pitch = asks_for_pitch(question)
+    if is_negated(question) or not (pitch or is_broad(question)):
+        return None
+    wanted = PITCH_QUESTION if pitch or is_pitch(question) else PROFILE_QUESTION
+    data = _load()
+    return next((e for e in data["entries"] if e["question"] == wanted), None) if data else None
 
 
 def lookup_faq(question: str, trace_id: str | None = None) -> dict[str, Any] | None:

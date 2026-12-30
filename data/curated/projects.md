@@ -15,7 +15,7 @@ Rudra has six main projects and a portfolio site.
 - **LLMRouter:** a gateway that sends each prompt to a cheap or a strong
   language model. An MVP, not load-tested.
 - **Cognitive-Chair:** a wheelchair steered by brain and eye signals. Published
-  research, Best Paper at AIST 2022.
+  research from the B.Tech years, Best Paper at AIST 2022.
 - **JobPilot:** agents that prepare job applications. A prototype.
 - **HealthEcho:** a full-stack symptom chat app.
 - **Deep Reinforcement Learning study:** DDPG, TD3, SAC and PPO compared on

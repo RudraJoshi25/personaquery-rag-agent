@@ -54,6 +54,16 @@ def is_pitch(question: str) -> bool:
     return any(w in _PITCH for w in words)
 
 
+_SELL_RE = re.compile(r"\b(?:hire|hiring|sell|pitch|pick|choose)\b.{0,30}?(?:\bhim\b|" + _NAME_RE.pattern + r")",
+                      re.IGNORECASE)
+
+
+def asks_for_pitch(question: str) -> bool:
+    """"sell me on him in two sentences": wants the case for Rudra, however it
+    is worded. Narrower than is_pitch, which also hears "good at databases"."""
+    return bool(_SELL_RE.search(question or "")) and not _NOT_BROAD_RE.search(question)
+
+
 _LENGTH_RE = re.compile(r"\b(?:\d+|an?|one|two|three|four|five|ten|single)[ -](?:words?|sentences?|lines?|bullets?)\b",
                         re.IGNORECASE)
 
