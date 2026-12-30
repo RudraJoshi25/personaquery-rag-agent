@@ -113,7 +113,7 @@ _MIN_CALL_S = 3.0
 class LLMResult:
     text: str
     ok: bool
-    status: str          # "ok" | "rate_limited" | "timeout" | "server_error" | "circuit_open" | "quota_exhausted" | "error" | "misconfig"
+    status: str          # "ok" | "cut_off" (first sentences only) | "rate_limited" | "timeout" | "server_error" | "circuit_open" | "quota_exhausted" | "error" | "misconfig"
     attempts: int = 0
     provider: str = "groq"
 
@@ -126,6 +126,10 @@ def _get_breaker() -> CircuitBreaker:
             cooldown_s=float(os.getenv("CB_COOLDOWN_S", "30")),
         )
     return _breaker
+
+
+class CutOff(str):
+    """The complete sentences of an answer that ran out of tokens."""
 
 
 def _extract_text(data: dict) -> str:
@@ -141,7 +145,7 @@ def _extract_text(data: dict) -> str:
     # which retries and then falls back to cited source text.
     if choice.get("finish_reason") == "length":
         ends = list(_CITED_END_RE.finditer(text))
-        text = text[: ends[-1].end()] if ends else ""
+        text = CutOff(text[: ends[-1].end()]) if ends else ""
     return text
 
 
@@ -307,7 +311,7 @@ def answer(question: str, context: str, mode: str = "chat",
         )
         breaker.record_success()
         log_event("INFO", "llm_ok", trace_id=trace_id, attempts=calls["n"])
-        return LLMResult(text, True, "ok", calls["n"])
+        return LLMResult(str(text), True, "cut_off" if isinstance(text, CutOff) else "ok", calls["n"])
     except LLMError as e:
         # Our own budget or time running out, a long-winded reply and a full
         # minute are not provider failures. A 429 costs one quick round trip,

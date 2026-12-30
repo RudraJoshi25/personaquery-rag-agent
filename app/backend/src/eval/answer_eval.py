@@ -169,7 +169,7 @@ def read_run(path: Path | str) -> dict[str, dict[str, Any]]:
 
 
 def is_done(rec: dict[str, Any]) -> bool:
-    return rec["status"] in ("ok", "not_called")
+    return rec["status"] in ("ok", "cut_off", "not_called")
 
 
 def run(

@@ -187,7 +187,9 @@ def run_rag(
     if llm.ok and not grounded:
         log_event("WARN", "uncited_answer_blocked", trace_id=trace_id,
                   answer_len=len(llm.text))
-    if answer is None and use_faq and (saved := saved_fallback(question)):
+    # A profile cut off after two sentences leaves out the degree: the saved
+    # one is whole.
+    if use_faq and (answer is None or llm.status == "cut_off") and (saved := saved_fallback(question)):
         log_event("WARN", "saved_fallback_used", trace_id=trace_id, status=llm.status)
         return {"answer": saved["answer"], "sources": saved.get("sources", []),
                 "trace_id": trace_id, "cached": True, "cache_layer": "faq"}
@@ -214,8 +216,8 @@ def run_rag(
     if not grounded:
         result["degraded"] = True
 
-    # Only cache successful answers (never cache a degraded/error response).
-    if grounded:
+    # Only cache whole, successful answers (never a degraded or cut-off one).
+    if grounded and llm.status != "cut_off":
         cache.set(ckey, result)
 
     log_event("INFO", "response", trace_id=trace_id, ok=llm.ok,

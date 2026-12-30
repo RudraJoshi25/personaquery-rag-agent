@@ -146,3 +146,17 @@ def test_failed_general_question_gets_the_saved_answer(monkeypatch, question, wa
     else:
         assert res["degraded"] is True
     assert get_response_cache().stats()["size"] == 0
+
+
+def test_cut_off_profile_gives_way_to_the_saved_one(monkeypatch):
+    from src.rag import faq_cache
+    monkeypatch.setattr(faq_cache, "_load", lambda: {"entries": [
+        {"question": faq_cache.PROFILE_QUESTION, "answer": "Whole profile [[cite:1]].", "sources": [{"id": 1}]}]})
+    monkeypatch.setattr(rag, "lookup_faq", lambda q, trace_id: None)
+    monkeypatch.setattr(rag, "retrieve", lambda q, top_k, trace_id: [HIT])
+    monkeypatch.setattr(rag, "make_context_pack", lambda hits, source_ids: "ctx")
+    monkeypatch.setattr(rag, "generate", lambda *a, **k: LLMResult("He builds AI [[cite:1]].", True, "cut_off", 1))
+    get_response_cache().clear()
+    assert rag.run_rag("tell me about him in two sentences")["answer"] == "Whole profile [[cite:1]]."
+    # On any other topic the finished sentences are the best there is.
+    assert rag.run_rag("what is JobPilot")["answer"] == "He builds AI [[cite:1]]."

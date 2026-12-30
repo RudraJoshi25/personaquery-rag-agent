@@ -68,7 +68,7 @@ Key environment variables:
 | `ANSWER_DEADLINE_S` | 25 | longest a visitor waits, retries included, before the extractive fallback |
 | `FRONTEND_ORIGIN` | (none) | the site allowed to call the API from a browser; without it only localhost:3000 may |
 | `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_S` | 10 / 60 | requests per visitor per window, in seconds |
-| `VISITOR_DAILY_ANSWERS` | 40 | model answers one visitor may have in 24 hours; saved answers don't count |
+| `VISITOR_DAILY_ANSWERS` | 15 | model answers one visitor may have in 24 hours; saved answers don't count |
 | `TRUST_PROXY` | true on Cloud Run, else false | read the visitor's address from `X-Forwarded-For` |
 | `TRUSTED_PROXY_HOPS` | 0 | entries your own proxies append after the visitor's. Cloud Run's run.app address: 0. Render: 2. Raise it when a load balancer or Cloudflare goes in front; too high lets visitors dodge the limit |
 | `LOG_MAX_BYTES` | 1000000 | size at which `logs/*.jsonl` rotate (one old file is kept) |
