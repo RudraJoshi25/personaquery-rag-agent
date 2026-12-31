@@ -27,7 +27,8 @@
 - **Award:** Best Paper
 - **Conference:** 4th International Conference on Artificial Intelligence and
   Speech Technology (AIST-2022)
-- **Date:** December 2022
+- **Date:** December 2022; the research was done during the B.Tech, before the
+  Master's
 - **Organised by:** Centre of Excellence – Artificial Intelligence (COE-AI)
 - **Paper:** *Cognitive-Chair: AI based advanced Brain Sensing Wheelchair for
   Paraplegic/Quadriplegic people*
